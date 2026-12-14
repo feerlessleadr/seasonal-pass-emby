@@ -58,7 +58,7 @@ Added at the owner's request: admin control over which libraries are used and ov
 1. Open the settings page once in a real Emby dashboard (owner login) and click through it; fix whatever the mock could not show.
 2. Owner follows docs/FIRST-RUN.md on the real server: dry run, read samples and queue, decide about NFO writes, then turn the dry run off.
 3. After the owner pastes a TMDb token and runs a dry run, check the TMDb counts in the scan summary and tune keyword names if needed.
-4. Create the GitHub repo and first commit only when the owner says. Release only on "publish it".
+4. Repo feerlessleadr/seasonal-pass-emby (public) exists and `main` is pushed (first commit 2026-12-14). Release only on "publish it".
 ## Owner decisions (2026-12-14)
 - Devices: Android phone, Android TV, iOS (Android and Android TV verified in emulators; iOS unverified, owner cannot test it).
 - Users: a chosen list, picked in the plugin settings page (not all users).
