@@ -13,11 +13,11 @@ Do these steps in order. Nothing changes your library until step 5.
    that library unchecked or turn off "Save metadata in media folders" for it first.
 4. **Run a dry run.** Choose "Save and scan now". Read the sample list under "Last scan": each line is a tag the plugin
    would add, with its score and the reasons. Look for titles that should not be there (false positives) and for obvious
-   holiday titles that are missing. Then look at the Review queue: those are the unsure ones.
+   holiday titles that are missing. Then open the Review tab: those are the unsure ones. Tick or cross a row to decide it, open Details to read the overview and see the air date and picture, and use Put back in review if you change your mind.
 5. **Only when the samples look right,** turn Dry run off, save, and scan again. Tags are written (and `.nfo` files, if the
    library saves them). The plugin only ever removes tags it added itself.
 6. **Pick users.** Check each user who should get rows. Use "Family friendly only" for shared screens and children, and
-   "Everything" for yourself. Use "Hide libraries" to leave a library out of one user's rows. Emby already hides titles a
+   "Everything" for yourself. Under "Libraries in their rows", uncheck a library to leave it out of one person's rows. Emby already hides titles a
    user's account cannot access, and the plugin adds no row that would be empty for that user.
 7. **Wait for the season.** A scheduled task ("Switch seasonal home rows") runs every 15 minutes and adds or removes the
    rows. Another ("Find holiday movies and episodes") scans the library daily at 3:00.
