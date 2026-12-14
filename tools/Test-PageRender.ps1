@@ -54,12 +54,12 @@ var CONFIG = {
     { Key: 'thanksgiving', DisplayName: 'Thanksgiving', Enabled: false, Layout: 'OneRow' }]
 };
 var QUEUE = [
-  { ItemId: 101, Holiday: 'christmas', Type: 'Episode', Name: 'The Party', SeriesName: 'Some <b>Show</b>', Score: 0.35, Reasons: ['overview: related term'] },
+  { ItemId: 101, Holiday: 'christmas', Type: 'Episode', Name: 'The Party', SeriesName: 'Some <b>Show</b>', Score: 0.35, Reasons: ['overview: related term ("ghost")'] },
   { ItemId: 102, Holiday: 'halloween', Type: 'Movie', Name: 'Ghost', Score: 0.6, Reasons: ['title: related term'] },
   { ItemId: 103, Holiday: 'christmas', Type: 'Movie', Name: 'Santa Buddies', Score: 0.6, Reasons: ['title: related term'] }];
 [1, 2, 3, 4, 5, 6].forEach(function (n) { QUEUE.push({ ItemId: 200 + n, Holiday: 'christmas', Type: 'Episode', Name: 'Carol ep ' + n, SeriesName: 'Carol Show', Score: 1 - n * 0.05, Reasons: ['title: christmas'] }); });
 for (var f = 1; f <= 30; f++) { QUEUE.push({ ItemId: 300 + f, Holiday: 'thanksgiving', Type: 'Movie', Name: 'Filler ' + (f < 10 ? '0' : '') + f, Score: 0.3, Reasons: ['overview: related term'] }); }
-var saved = null, posts = [], urls = [], toasts = [];
+var saved = null, posts = [], urls = [], toasts = [], detailUrls = [];
 window.ApiClient = {
   getUrl: function (name, params) { return name + (params ? '?' + Object.keys(params).map(function (k) { return k + '=' + params[k]; }).join('&') : ''); },
   getPluginConfiguration: function () { return Promise.resolve(JSON.parse(JSON.stringify(CONFIG))); },
@@ -83,6 +83,17 @@ window.ApiClient = {
         { Key: 'halloween', Active: false, Start: '2027-10-01', End: '2027-10-31', Tagged: 7 },
         { Key: 'thanksgiving', Active: false, Start: '2027-11-11', End: '2027-11-28', Tagged: 4 }],
       LastScan: { AtUtc: '2026-12-14T10:00:00Z', DryRun: true, Scanned: 167, TagsAdded: 3, TagsRemoved: 0, Queued: 1, Samples: ['+ holiday-christmas: A (1.00; title)'], Warning: 'W' } }); }
+    if (/^Users\/admin1\/Items/.test(url)) {
+      detailUrls.push(url);
+      var ids = (/Ids=([\d,]+)/.exec(url) || [0, ''])[1].split(',');
+      var got = [];
+      ids.forEach(function (id) {
+        if (id === '103') { return; }                                   // Emby no longer has this one
+        if (id === '102') { got.push({ Id: id, Name: 'Ghost', ProductionYear: 1990 }); return; } // no picture, no overview
+        got.push({ Id: id, Name: 'X', Overview: 'A ghost story with <b>markup</b> and a Ghost party.', PremiereDate: '2004-10-12T00:00:00.0000000Z', ParentIndexNumber: 3, IndexNumber: 4, ImageTags: { Primary: 'abc' } });
+      });
+      return Promise.resolve({ Items: got, TotalRecordCount: got.length });
+    }
     if (url.indexOf('SeasonalPass/Review') === 0) {
       var skip = parseInt((/Skip=(\d+)/.exec(url) || [0, 0])[1], 10);
       var hol = (/Holiday=(\w+)/.exec(url) || [0, ''])[1];
@@ -91,7 +102,9 @@ window.ApiClient = {
     }
     return Promise.resolve({});
   },
-  ajax: function (o) { posts.push({ url: o.url, body: o.data ? JSON.parse(o.data) : null }); return Promise.resolve({ Updated: o.data ? JSON.parse(o.data).Items.length : 0 }); }
+  getCurrentUserId: function () { return 'admin1'; },
+  serverId: function () { return 'srv1'; },
+  ajax: function (o) { posts.push({ url: o.url, body: o.data ? JSON.parse(o.data) : null }); var n = o.data ? JSON.parse(o.data).Items.length : 0; return Promise.resolve({ Updated: n, Busy: false, Requested: n, Waiting: n, Scanned: n, TagsAdded: 0, TagsRemoved: 0, DryRun: true, Samples: [] }); }
 };
 window.define = function (deps, factory) {
   function BaseView(view) { this.view = view; }
@@ -105,6 +118,7 @@ window.define = function (deps, factory) {
   var wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
   var text = function (s) { return q(s).textContent; };
   var list = function () { return text('#spReviewList'); };
+  var order = function () { return [].map.call(qa('#spReviewList > .sp-group, #spReviewList > .sp-review-entry'), function (n) { return n.classList.contains('sp-group') ? 'G' : n.getAttribute('data-id'); }).join(','); };
   var shown = function (s) { return getComputedStyle(q(s)).display !== 'none'; };
   var chipsOf = function (card) { return Array.prototype.map.call(card.querySelectorAll('.spUserShow'), function (x) { return x.parentNode.textContent + ':' + (x.checked ? 'in' : 'out'); }).join('|'); };
   page.onResume({});
@@ -184,12 +198,13 @@ window.define = function (deps, factory) {
 
     // ---- review ----
     check('every request is followed until the whole list is loaded', qa('.spReviewPick').length === 30 && /Page 1 of 2/.test(text('#spReviewInfo')) && /39 titles/.test(text('#spReviewInfo')), text('#spReviewInfo') + ' / ' + qa('.spReviewPick').length);
-    check('review text escaped and informative', /The Party/.test(list()) && /episode/.test(list()) && /Some <b>Show<\/b>/.test(list()) && /35% sure/.test(list()) && /Why: overview: related term/.test(list()) && !q('#spReviewList b'), list().slice(0, 300));
+    check('review text escaped and informative', /The Party/.test(list()) && /episode/.test(list()) && /Some <b>Show<\/b>/.test(list()) && /35% sure/.test(list()) && /Why Christmas: overview: related term/.test(list()) && !q('#spReviewList b'), list().slice(0, 300));
     check('previous disabled on first page, next enabled (top and bottom)', q('#spReviewPrev').disabled === true && qa('.spNext')[1].disabled === false && qa('.spInfo')[1].textContent === text('#spReviewInfo'), '');
     check('holiday filter has all holidays', qa('#spReviewHoliday option').length === 4, qa('#spReviewHoliday option').length);
     check('every row has its own approve and reject button', qa('.spRowOk').length === 30 && qa('.spRowNo').length === 30 && /Approve The Party/.test(q('.spRowOk').getAttribute('aria-label') + qa('.spRowOk')[0].getAttribute('aria-label') + [].map.call(qa('.spRowOk'), function (b) { return b.getAttribute('aria-label'); }).join()), qa('.spRowOk').length);
     check('episodes of one series are grouped, closed when there are many', qa('.sp-group').length === 1 && q('.sp-group').getAttribute('data-open') === 'false' && /Carol Show . 6 episodes/.test(q('.sp-group-head').textContent) && /Approve all/.test(q('.sp-group-head').textContent), q('.sp-group-head').textContent);
     check('group shows the range of confidence', /70-95% sure/.test(q('.sp-group-head').textContent), q('.sp-group-head').textContent);
+    check('every episode in a series group names its own holiday and the reason names it too', [].every.call(q('.sp-group').querySelectorAll('.sp-review-entry'), function (r) { return /Christmas/.test(r.querySelector('.sp-pill-holiday').textContent) && /^Why Christmas:/.test(r.querySelector('.sp-review-reasons').textContent); }), q('.sp-group').textContent.slice(0, 200));
     q('.spGroupToggle').click();
     check('a group opens and closes on its own', q('.sp-group').getAttribute('data-open') === 'true', '');
     q('.spGroupToggle').click();
@@ -206,6 +221,40 @@ window.define = function (deps, factory) {
     click('#spReviewDetails');
     check('show evidence brings the reasons back', getComputedStyle(q('.sp-review-reasons')).display !== 'none' && q('#spReviewDetails').getAttribute('aria-pressed') === 'true', '');
 
+    // details on a row: air date, overview, picture, and the words that matched
+    check('every row has a details button and nothing is open at first', qa('.spRowMore').length === 30 && qa('.sp-review-entry[data-open="true"]').length === 0 && detailUrls.length === 0, detailUrls.length);
+    check('reasons name the word that matched', /overview: related term \(.ghost.\)/.test(list()), list().slice(0, 200));
+    var more101 = null; [].forEach.call(qa('.spRowMore'), function (b) { if (b.closest('.sp-review-entry').getAttribute('data-key') === '101:christmas') { more101 = b; } });
+    more101.click();
+    check('opening a row shows it loading and asks Emby for just that title', more101.closest('.sp-review-entry').getAttribute('data-open') === 'true' && /Loading/.test(more101.closest('.sp-review-entry').textContent) && detailUrls.length === 1 && /Ids=101&/.test(detailUrls[0]) && /Fields=Overview,PremiereDate/.test(detailUrls[0]), detailUrls.join('|'));
+    return wait(60);
+  }).then(function () {
+    var en = null; [].forEach.call(qa('.sp-review-entry'), function (x) { if (x.getAttribute('data-key') === '101:christmas') { en = x; } });
+    var d = en.querySelector('.sp-detail');
+    check('details show picture, season and episode, air date and a link', /Images\/Primary/.test(d.querySelector('img').getAttribute('src')) && /tag=abc/.test(d.querySelector('img').getAttribute('src')) && /Season 3, episode 4/.test(d.textContent) && /Aired Oct 12, 2004/.test(d.textContent) && /Open in Emby/.test(d.textContent) && /item\?id=101/.test(d.querySelector('a').getAttribute('href')) && d.querySelector('a').getAttribute('target') === '_blank', d.textContent);
+    check('the overview is plain text and the matched word is marked in every place it appears', /with <b>markup<\/b>/.test(d.querySelector('.sp-detail-overview').textContent) && !d.querySelector('b') && d.querySelectorAll('mark').length === 2 && d.querySelector('mark').textContent === 'ghost', d.querySelectorAll('mark').length);
+    check('the button now offers to hide the details', en.querySelector('.spRowMore').textContent === 'Hide details' && en.querySelector('.spRowMore').getAttribute('aria-expanded') === 'true', en.querySelector('.spRowMore').textContent);
+    en.querySelector('.spRowMore').click();
+    check('hiding closes just that row', en.getAttribute('data-open') === 'false' && en.querySelector('.spRowMore').textContent === 'Details', '');
+    en.querySelector('.spRowMore').click();
+    check('opening it again uses what was already loaded', detailUrls.length === 1 && en.querySelector('.sp-detail img') !== null, detailUrls.length);
+    check('a waiting row has no put-back button and the put-back bar button is hidden', qa('.spRowBack').length === 0 && q('#spReviewBack').hidden === true, '');
+    en.querySelector('.spRescanOne').click();
+    var rp = posts[posts.length - 1];
+    check('the details panel can re-scan just that title', rp && /Review\/Rescan/.test(rp.url) && rp.body.Reset === false && rp.body.Items.join() === '101:christmas', JSON.stringify(rp));
+    click('#spReviewMore');
+    check('expand all opens every row on screen and loads only the missing ones in one go', q('#spReviewMore').textContent === 'Collapse all details' && qa('.sp-review-entry[data-open="true"]').length === 30 && detailUrls.length === 2 && !/Ids=101[,&]/.test(detailUrls[1]) && /Ids=102/.test(detailUrls[1]), detailUrls.join('|'));
+    return wait(60);
+  }).then(function () {
+    var by = function (key) { var r = null; [].forEach.call(qa('.sp-review-entry'), function (x) { if (x.getAttribute('data-key') === key) { r = x; } }); return r; };
+    check('a title with no picture and no overview says so', /No picture/.test(by('102:halloween').textContent) && /no overview/.test(by('102:halloween').textContent) && /Year 1990/.test(by('102:halloween').textContent), by('102:halloween').textContent);
+    check('a title Emby no longer has says so', /no longer has this title/.test(by('103:christmas').textContent), by('103:christmas').textContent);
+    check('rows in a closed series are not loaded yet', !/Ids=[\d,]*20[1-6]/.test(detailUrls.join('|')), detailUrls.join('|'));
+    q('.spGroupToggle').click();
+    check('opening a series loads its episodes', detailUrls.length === 3 && /Ids=201,202,203,204,205,206/.test(detailUrls[2]), detailUrls.join('|'));
+    q('.spGroupToggle').click();
+    click('#spReviewMore');
+    check('collapse all closes every row', q('#spReviewMore').textContent === 'Expand all details' && qa('.sp-review-entry[data-open="true"]').length === 0, '');
     // picking
     check('the top bar starts idle with no action buttons showing', q('#spReviewBar').getAttribute('data-selected') === '0' && !shown('.sp-when-selected') && shown('.sp-when-idle'), '');
     q('#spReviewMin').value = '0.99'; click('#spReviewPick');
@@ -262,6 +311,60 @@ window.define = function (deps, factory) {
     return wait(50);
   }).then(function () {
     check('status filter asks the server', /Status=Rejected/.test(urls[urls.length - 1]) && q('#spReviewStatus').getAttribute('data-value') === 'Rejected', urls[urls.length - 1]);
+    check('rejected rows offer put back in review and approve, but no second reject', qa('.spRowBack').length > 0 && qa('.spRowNo').length === 0 && qa('.spRowOk').length > 0, qa('.spRowBack').length + '/' + qa('.spRowNo').length);
+    q('.spRowBack').click();
+    var bp = posts[posts.length - 1];
+    check('put back in review clears the choice and looks at the title again', bp && /Review\/Rescan/.test(bp.url) && bp.body.Reset === true && bp.body.Items.length === 1, JSON.stringify(bp));
+    return wait(60);
+  }).then(function () {
+    check('the owner is told where it went', /back in the waiting list/.test(toasts[toasts.length - 1]), toasts[toasts.length - 1]);
+    q('.spReviewPick').checked = true; q('.spReviewPick').dispatchEvent(new Event('change', { bubbles: true }));
+    check('the bar offers put back in review in this list, and re-scan', shown('#spReviewBack') && shown('#spReviewRescan'), '');
+    click('#spReviewBack');
+    var bp2 = posts[posts.length - 1];
+    check('the bar puts the selected titles back', /Review\/Rescan/.test(bp2.url) && bp2.body.Reset === true && bp2.body.Items.length === 1, JSON.stringify(bp2));
+    return wait(60);
+  }).then(function () {
+    q('#spReviewStatus button[data-value="Approved"]').click();
+    return wait(60);
+  }).then(function () {
+    check('approved rows offer put back and reject, but no second approve', qa('.spRowBack').length > 0 && qa('.spRowOk').length === 0 && qa('.spRowNo').length > 0, qa('.spRowOk').length + '/' + qa('.spRowNo').length);
+    q('#spReviewStatus button[data-value="Pending"]').click();
+    return wait(60);
+  }).then(function () {
+    q('.spReviewPick').checked = true; q('.spReviewPick').dispatchEvent(new Event('change', { bubbles: true }));
+    click('#spReviewRescan');
+    var rs = posts[posts.length - 1];
+    check('re-scan selected sends the picked titles without clearing anything', /Review\/Rescan/.test(rs.url) && rs.body.Reset === false && rs.body.Items.length === 1, JSON.stringify(rs));
+    return wait(60);
+  }).then(function () {
+    check('re-scan tells the owner what it found', /Looked at 1 title again/.test(toasts[toasts.length - 1]), toasts[toasts.length - 1]);
+    // the list keeps its order while a series is worked through
+    page.review = { status: 'Pending', all: [
+      { ItemId: 9001, Holiday: 'christmas', Type: 'Episode', Name: 'A1', SeriesName: 'Series A', Score: 0.9, Reasons: [] },
+      { ItemId: 9002, Holiday: 'christmas', Type: 'Episode', Name: 'A2', SeriesName: 'Series A', Score: 0.5, Reasons: [] },
+      { ItemId: 9003, Holiday: 'christmas', Type: 'Episode', Name: 'A3', SeriesName: 'Series A', Score: 0.45, Reasons: [] },
+      { ItemId: 9004, Holiday: 'christmas', Type: 'Movie', Name: 'Mid Movie', Score: 0.7, Reasons: [] },
+      { ItemId: 9005, Holiday: 'christmas', Type: 'Movie', Name: 'Low Movie', Score: 0.4, Reasons: [] }] };
+    page.reviewPage = 0; page.sel = new Set(); page.reviewRank = null; page.groupAll = null; page.groupOpen = {}; page.freezeOrder(false); page.renderReview();
+    check('the list starts best score first', order() === 'G,9004,9005', order());
+    check('a small series starts open and stays that way', q('.sp-group').getAttribute('data-open') === 'true', '');
+    page.decide(['9001:christmas'], true);
+    return wait(60);
+  }).then(function () {
+    check('deciding the best episode of a series leaves the series where it was', order() === 'G,9004,9005' && q('.sp-group').querySelectorAll('.sp-review-entry').length === 2, order());
+    page.decide(['9002:christmas'], false);
+    return wait(60);
+  }).then(function () {
+    check('the last episode left keeps the series place', order() === '9003,9004,9005', order());
+    page.decide(['9003:christmas'], true);
+    return wait(60);
+  }).then(function () {
+    check('a finished series disappears and the rest stay in order', order() === '9004,9005', order());
+    page.decide(['9005:christmas'], true);
+    return wait(60);
+  }).then(function () {
+    check('later titles do not move either', order() === '9004', order());
     // ---- settings round trip ----
     q('#spDryRun').click();
     check('turning dry run off turns the banner to live', q('#spBanner').getAttribute('data-mode') === 'live' && /Live/.test(text('#spBannerTitle')), text('#spBannerTitle'));

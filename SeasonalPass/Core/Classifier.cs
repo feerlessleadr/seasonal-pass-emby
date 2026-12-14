@@ -91,7 +91,11 @@ namespace SeasonalPass.Core
         public static IReadOnlyCollection<string> KnownHolidays => Rules.Keys;
 
         /// <summary>Scores <paramref name="item"/> for one holiday key. Unknown keys return None.</summary>
-        public static Classification Classify(ItemFacts item, string holidayKey, double tagThreshold = DefaultTagThreshold, double reviewThreshold = DefaultReviewThreshold)
+        /// <param name="airWindow">
+        /// The owner's configured dates for this holiday. An episode that first aired inside them (in the year it aired) gets the small
+        /// "aired during the holiday weeks" boost. When null, a built-in default range for the holiday is used instead.
+        /// </param>
+        public static Classification Classify(ItemFacts item, string holidayKey, double tagThreshold = DefaultTagThreshold, double reviewThreshold = DefaultReviewThreshold, HolidayWindow? airWindow = null)
         {
             if (!Rules.TryGetValue(holidayKey, out var rules))
             {
@@ -149,11 +153,20 @@ namespace SeasonalPass.Core
             }
 
             // Episodes that first aired inside the holiday's weeks only add a small supporting nudge.
-            if (string.Equals(item.Type, "Episode", StringComparison.OrdinalIgnoreCase)
-                && item.Premiere is DateTime p && Terms.TryGetValue(holidayKey, out var t) && t.AirMonthDayStartEnd is int[] w)
+            if (string.Equals(item.Type, "Episode", StringComparison.OrdinalIgnoreCase) && item.Premiere is DateTime p && reasons.Count > 0)
             {
-                var md = (p.Month * 100) + p.Day;
-                if (md >= w[0] && md <= w[1] && reasons.Count > 0)
+                bool inSeason;
+                if (airWindow != null)
+                {
+                    inSeason = airWindow.IsActive(p);
+                }
+                else
+                {
+                    var md = (p.Month * 100) + p.Day;
+                    inSeason = Terms.TryGetValue(holidayKey, out var t) && t.AirMonthDayStartEnd is int[] w && md >= w[0] && md <= w[1];
+                }
+
+                if (inSeason)
                 {
                     Add(0.25, "aired during the holiday weeks");
                 }
@@ -164,12 +177,38 @@ namespace SeasonalPass.Core
             return new Classification(holidayKey, decision, score, reasons);
         }
 
+        /// <summary>
+        /// Looks at one item's results for every holiday together. When the item is a sure match (Tag) for one holiday,
+        /// a mere maybe (Review) for another holiday is dropped: an episode titled "Halloween" is a Halloween episode,
+        /// whatever a stray word in its overview says about Christmas. Sure matches for several holidays all stay.
+        /// </summary>
+        public static Dictionary<string, Classification> BestFit(IReadOnlyDictionary<string, Classification> all)
+        {
+            var sure = all.Where(kv => kv.Value.Decision == Decision.Tag).Select(kv => kv.Key).ToList();
+            var result = new Dictionary<string, Classification>();
+            foreach (var kv in all)
+            {
+                var c = kv.Value;
+                if (c.Decision == Decision.Review && sure.Count > 0)
+                {
+                    var reasons = c.Reasons.Concat(new[] { "not queued: a sure match for " + string.Join(", ", sure) }).ToList();
+                    c = new Classification(c.HolidayKey, Decision.None, c.Score, reasons);
+                }
+
+                result[kv.Key] = c;
+            }
+
+            return result;
+        }
+
         // Text rules are skipped for an empty field. A rule matches at most once per field.
         private static void Hit(Rule rule, string? text, Action<double, string> add)
         {
-            if (!string.IsNullOrWhiteSpace(text) && Safe(rule.Pattern, text) != null)
+            // The matched word goes into the reason, e.g. overview: related term ("ghost"), so the owner can see what triggered it.
+            var hit = string.IsNullOrWhiteSpace(text) ? null : Safe(rule.Pattern, text);
+            if (hit != null)
             {
-                add(rule.Weight, rule.Label);
+                add(rule.Weight, rule.Label + " (\"" + hit.Trim().ToLowerInvariant() + "\")");
             }
         }
 

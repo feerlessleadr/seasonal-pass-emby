@@ -159,6 +159,22 @@
                 .sp-reviewbar .sp-check { display: inline-flex; align-items: center; gap: .55em; font-weight: 600; cursor: pointer; }
                 .sp-reviewbar .sp-check input { width: 1.2em; height: 1.2em; accent-color: var(--sp-accent); margin: 0; }
                 .sp-pick { display: inline-flex; align-items: center; gap: .6em; flex-wrap: wrap; }
+                .sp-review-entry { border-top: 1px solid var(--sp-line); }
+                .sp-review-entry:first-child { border-top: 0; }
+                .sp-review-item, .sp-review-item:first-child { border-top: 0; }
+                .sp-linkbtn { appearance: none; border: 0; background: transparent; color: var(--sp-accent); font: inherit; font-size: .88em; font-weight: 600; cursor: pointer; padding: .4em .5em; white-space: nowrap; border-radius: 6px; }
+                .sp-linkbtn:hover { text-decoration: underline; }
+                .sp-linkbtn:focus-visible { outline: 2px solid var(--sp-accent); outline-offset: 2px; }
+                .sp-review-entry[data-open="false"] .sp-detail { display: none; }
+                .sp-detail { display: flex; gap: 1.1em; flex-wrap: wrap; align-items: flex-start; padding: .2em 1.1em 1.1em 3.4em; }
+                .sp-group-body .sp-detail { padding-left: 4.6em; }
+                .sp-thumb { width: 15em; max-width: 100%; max-height: 11em; object-fit: contain; border-radius: 8px; background: hsla(0, 0%, 50%, .15); flex: none; }
+                .sp-thumb-none { display: flex; align-items: center; justify-content: center; height: 8.4em; font-size: .85em; opacity: var(--sp-dim); }
+                .sp-detail-text { flex: 1; min-width: 16em; }
+                .sp-detail-facts { font-weight: 600; margin-bottom: .5em; }
+                .sp-detail-overview { margin: 0 0 .7em; line-height: 1.5; overflow-wrap: anywhere; }
+                .sp-detail mark { background: hsla(45, 100%, 50%, .45); color: inherit; border-radius: 3px; padding: 0 .15em; }
+                .sp-detail-link { color: var(--sp-accent); font-weight: 600; font-size: .9em; }
                 .sp-pick .sp-input { width: auto; min-width: 8em; }
                 .sp-pick .sp-sub { margin: 0; white-space: nowrap; }
                 .sp-pager { display: flex; align-items: center; gap: .6em; margin: .6em 0; }
@@ -291,7 +307,7 @@
             </section>
 
             <section class="sp-panel" data-panel="review" hidden>
-                <p class="sp-panel-intro">Titles the plugin is not sure about. Use the tick on a row to approve it (it gets its holiday tag) or the cross to reject it (it is never suggested again). To do many at once, tick them and use the buttons that appear at the top. Episodes of one series are grouped. Tags change on the next scan.</p>
+                <p class="sp-panel-intro">Titles the plugin is not sure about. Use the tick on a row to approve it (it gets its holiday tag) or the cross to reject it (it is never suggested again). To do many at once, tick them and use the buttons that appear at the top. Episodes of one series are grouped. Tags change on the next scan. Changed your mind? Open Approved or Rejected and use Put back in review, or Re-scan to look at a title again right away.</p>
                 <div class="sp-toolbar">
                     <div class="sp-seg" id="spReviewStatus" data-value="Pending"></div>
                     <div class="sp-field">
@@ -299,6 +315,7 @@
                         <select class="sp-input" id="spReviewHoliday"></select>
                     </div>
                     <span class="sp-grow"></span>
+                    <button type="button" class="sp-btn" id="spReviewMore" aria-pressed="false">Expand all details</button>
                     <button type="button" class="sp-btn" id="spReviewGroups" hidden>Open all series</button>
                     <button type="button" class="sp-btn" id="spReviewDetails" aria-pressed="true">Hide evidence</button>
                 </div>
@@ -318,6 +335,8 @@
                     </span>
                     <span class="sp-when-selected sp-pick">
                         <button type="button" class="sp-btn" id="spReviewSelectAll" hidden>Select all</button>
+                        <button type="button" class="sp-btn" id="spReviewRescan" title="Look at the selected titles again with the current rules">Re-scan selected</button>
+                        <button type="button" class="sp-btn" id="spReviewBack" title="Clear the approve or reject and look at the selected titles again" hidden>Put back in review</button>
                         <button type="button" class="sp-btn" id="spReviewClear">Clear</button>
                         <button type="button" class="sp-btn" id="spReviewReject">Reject selected</button>
                         <button type="button" class="sp-btn sp-primary" id="spReviewApprove">Approve selected</button>

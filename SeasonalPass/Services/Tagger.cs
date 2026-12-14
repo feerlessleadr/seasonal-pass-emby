@@ -76,20 +76,8 @@ namespace SeasonalPass.Services
             var report = Last;
             try
             {
-                var holidays = cfg.Holidays.Where(h => h.Enabled && Classifier.KnownHolidays.Contains(h.Key)).ToList();
+                var (holidays, maxLevel) = Prepare(cfg, report);
                 var scope = cfg.IncludedLibraryIds.Select(s => long.TryParse(s, out var id) ? id : 0).Where(id => id != 0).ToArray();
-                var maxLevel = BaseItem.LocalizationManager.GetRatingLevel(cfg.FamilyMaxRating ?? string.Empty);
-                if (maxLevel is null)
-                {
-                    report.Warning = $"Emby does not know the rating '{cfg.FamilyMaxRating}', so no title counts as family friendly. Pick a rating in the settings.";
-                }
-
-                _tmdbRejected = false;
-                _tmdb = cfg.UseTmdb && !string.IsNullOrWhiteSpace(cfg.TmdbToken) ? new TmdbClient(cfg.TmdbToken.Trim()) : null;
-                if (cfg.UseTmdb && _tmdb == null)
-                {
-                    report.Warning = (report.Warning == null ? string.Empty : report.Warning + " ") + "TMDb is turned on but no token is saved, so keywords are not used.";
-                }
 
                 var seen = new HashSet<long>();
                 var start = 0;
@@ -155,6 +143,66 @@ namespace SeasonalPass.Services
             return report;
         }
 
+        // Shared set-up for a full scan and for re-scanning chosen titles.
+        private (List<Holiday> Holidays, int? MaxLevel) Prepare(PluginConfiguration cfg, ScanReport report)
+        {
+            var holidays = cfg.Holidays.Where(h => h.Enabled && Classifier.KnownHolidays.Contains(h.Key)).ToList();
+            var maxLevel = BaseItem.LocalizationManager.GetRatingLevel(cfg.FamilyMaxRating ?? string.Empty);
+            if (maxLevel is null)
+            {
+                report.Warning = $"Emby does not know the rating '{cfg.FamilyMaxRating}', so no title counts as family friendly. Pick a rating in the settings.";
+            }
+
+            _tmdbRejected = false;
+            _tmdb = cfg.UseTmdb && !string.IsNullOrWhiteSpace(cfg.TmdbToken) ? new TmdbClient(cfg.TmdbToken.Trim()) : null;
+            if (cfg.UseTmdb && _tmdb == null)
+            {
+                report.Warning = (report.Warning == null ? string.Empty : report.Warning + " ") + "TMDb is turned on but no token is saved, so keywords are not used.";
+            }
+
+            return (holidays, maxLevel);
+        }
+
+        private readonly object _rescanGate = new();
+
+        /// <summary>
+        /// Looks at just these titles again with the current rules and settings, and applies the result (or, in a dry run, only plans it).
+        /// Returns null when a full scan is running. The report is separate from <see cref="Last"/>, which keeps describing the last full scan.
+        /// </summary>
+        public ScanReport? Rescan(PluginConfiguration cfg, IEnumerable<long> itemIds)
+        {
+            lock (_rescanGate)
+            {
+                if (Last.Running)
+                {
+                    return null;
+                }
+
+                var report = new ScanReport { AtUtc = DateTime.UtcNow, DryRun = cfg.DryRun };
+                var (holidays, maxLevel) = Prepare(cfg, report);
+                foreach (var id in itemIds.Distinct())
+                {
+                    var item = _library.GetItemById(id);
+                    if (item is not (MediaBrowser.Controller.Entities.Movies.Movie or Episode))
+                    {
+                        continue;
+                    }
+
+                    report.Scanned++;
+                    HandleItem(item, holidays, cfg, maxLevel, report);
+                }
+
+                if (!cfg.DryRun)
+                {
+                    _ledger.Save();
+                }
+
+                _keywords.Save();
+                _queue.Save();
+                return report;
+            }
+        }
+
         private void HandleItem(BaseItem item, List<Holiday> holidays, PluginConfiguration cfg, int? maxLevel, ScanReport report)
         {
             var genres = item.Genres ?? Array.Empty<string>();
@@ -172,11 +220,20 @@ namespace SeasonalPass.Services
             var changed = false;
             var newTags = tags.ToList();
 
+            // Score every holiday first, then let a sure match for one holiday rule out a mere maybe for another.
+            var all = new Dictionary<string, Classification>();
+            foreach (var x in holidays)
+            {
+                all[x.Key] = Classifier.Classify(facts, x.Key, airWindow: x.Window);
+            }
+
+            var scored = Classifier.BestFit(all);
+
             foreach (var h in holidays)
             {
                 var tag = TagNames.Holiday(cfg.TagPrefix, h.Key);
                 var familyTag = TagNames.Family(cfg.TagPrefix, h.Key);
-                var c = Classifier.Classify(facts, h.Key);
+                var c = scored[h.Key];
                 var has = tags.Contains(tag, StringComparer.OrdinalIgnoreCase);
                 var hasFamily = tags.Contains(familyTag, StringComparer.OrdinalIgnoreCase);
                 var entry = _queue.Find(item.InternalId, h.Key);
@@ -359,7 +416,7 @@ namespace SeasonalPass.Services
             return n;
         }
 
-        /// <summary>Takes decisions back: the entries return to the waiting list.</summary>
+        /// <summary>Takes decisions back: the entries return to the waiting list (until the rules are applied to them again).</summary>
         public int Undecide(IEnumerable<(long ItemId, string Holiday)> items)
         {
             var n = items.Count(i => _queue.Reset(i.ItemId, i.Holiday));

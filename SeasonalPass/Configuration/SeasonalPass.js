@@ -17,6 +17,34 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
         return e;
     }
 
+    // The words that made the scan flag a title, read from reasons such as: overview: related term ("ghost")
+    function matchedTerms(reasons) {
+        const out = [];
+        (reasons || []).forEach((r) => {
+            const m = /\("([^"]+)"\)\s*$/.exec(String(r));
+            if (m && out.indexOf(m[1]) < 0) { out.push(m[1]); }
+        });
+        return out;
+    }
+
+    // Text with the matched words picked out in <mark>. Built from text nodes only, never from HTML.
+    function highlighted(text, terms) {
+        const frag = document.createDocumentFragment();
+        const s = String(text || '');
+        if (!terms || terms.length === 0 || !s) { frag.appendChild(document.createTextNode(s)); return frag; }
+        const rx = new RegExp('\\b(?:' + terms.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'gi');
+        let last = 0;
+        let m;
+        while ((m = rx.exec(s)) !== null) {
+            if (m[0].length === 0) { rx.lastIndex++; continue; }
+            if (m.index > last) { frag.appendChild(document.createTextNode(s.slice(last, m.index))); }
+            frag.appendChild(el('mark', {}, m[0]));
+            last = m.index + m[0].length;
+        }
+        if (last < s.length) { frag.appendChild(document.createTextNode(s.slice(last))); }
+        return frag;
+    }
+
     // Emby writes a tag change into a .nfo file next to the media when the library saves metadata locally.
     function savesNfo(lib) { return !!(lib.LibraryOptions && lib.LibraryOptions.SaveLocalMetadata); }
 
@@ -93,6 +121,11 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
             this.groupOpen = {};
             this.groupAll = null;
             this.evidenceShown = true;
+            this.expanded = new Set();     // rows opened one by one
+            this.expandAll = false;        // every row opened at once
+            this.detailCache = {};         // ItemId -> Emby item, or null when Emby no longer has it
+            this.detailPending = {};
+            this.detailFailed = false;
             this.undo = null;
             const q = (s) => view.querySelector(s);
 
@@ -114,6 +147,8 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
             Array.prototype.forEach.call(view.querySelectorAll('.spNext'), (b) => b.addEventListener('click', () => turn(1)));
             q('#spReviewApprove').addEventListener('click', () => this.decide(Array.from(this.sel), true));
             q('#spReviewReject').addEventListener('click', () => this.decide(Array.from(this.sel), false));
+            q('#spReviewRescan').addEventListener('click', () => this.rescan(Array.from(this.sel), false));
+            q('#spReviewBack').addEventListener('click', () => this.rescan(Array.from(this.sel), true));
             q('#spReviewClear').addEventListener('click', () => { this.sel = new Set(); this.updateSelection(); });
             q('#spReviewSelectAll').addEventListener('click', () => { this.sel = new Set(this.review.all.map((e) => this.reviewKey(e))); this.updateSelection(); });
             q('#spReviewPick').addEventListener('click', () => this.pickBySureness());
@@ -124,6 +159,12 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
                 e.currentTarget.textContent = this.evidenceShown ? 'Hide evidence' : 'Show evidence';
                 e.currentTarget.setAttribute('aria-pressed', String(this.evidenceShown));
                 q('#spReviewList').setAttribute('data-evidence', this.evidenceShown ? 'show' : 'hide');
+            });
+            q('#spReviewMore').addEventListener('click', () => {
+                this.expandAll = !this.expandAll;
+                if (!this.expandAll) { this.expanded = new Set(); }
+                this.detailFailed = false;
+                this.applyExpansion();
             });
             q('#spReviewGroups').addEventListener('click', () => {
                 this.groupAll = this.groupAll !== true;
@@ -141,6 +182,16 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
                 const b = e.target.closest ? e.target.closest('button') : null;
                 if (!b) { return; }
                 e.preventDefault();
+                if (b.classList.contains('spRowMore')) {
+                    const key = b.closest('.sp-review-entry').getAttribute('data-key');
+                    if (this.isExpanded(key)) { this.expanded.delete(key); if (this.expandAll) { this.expandAll = false; this.view.querySelectorAll('.sp-review-entry').forEach((en) => { if (en !== b.closest('.sp-review-entry')) { this.expanded.add(en.getAttribute('data-key')); } }); } } else { this.expanded.add(key); }
+                    this.detailFailed = false;
+                    this.applyExpansion();
+                    return;
+                }
+                if (b.classList.contains('spRescanOne')) { this.rescan([b.getAttribute('data-key')], false); return; }
+                if (b.classList.contains('spRowBack')) { this.rescan([b.getAttribute('data-key')], true); return; }
+                if (b.classList.contains('spGroupBack')) { this.rescan(b.closest('.sp-group')._keys.slice(), true); return; }
                 if (b.classList.contains('spRowOk') || b.classList.contains('spRowNo')) { this.decide([b.getAttribute('data-key')], b.classList.contains('spRowOk')); return; }
                 const g = b.closest('.sp-group');
                 if (!g) { return; }
@@ -150,6 +201,7 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
                     this.groupOpen[g.getAttribute('data-gkey')] = open;
                     g.setAttribute('data-open', String(open));
                     b.setAttribute('aria-expanded', String(open));
+                    if (open) { this.ensureDetails(); }
                 }
             });
             // anything changed in the settings panels marks the page as having unsaved changes
@@ -518,7 +570,8 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
 
         // Loads the whole list for the chosen filters (the server sends at most REVIEW_FETCH at a time),
         // so titles can be grouped by series and picked across pages.
-        loadReview() {
+        // keepPlace: reload but leave every title and series where it was on the list (used by Undo).
+        loadReview(keepPlace) {
             const v = this.view;
             const status = v.querySelector('#spReviewStatus').getAttribute('data-value');
             const holiday = v.querySelector('#spReviewHoliday').value;
@@ -536,9 +589,24 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
             return step(0).then(() => {
                 if (ticket !== this.reviewTicket) { return; } // a newer request replaced this one
                 this.review = { status: status, all: all };
-                this.reviewPage = 0;
-                this.sel = new Set();
+                if (!keepPlace) { this.reviewPage = 0; this.sel = new Set(); }
+                this.freezeOrder(!!keepPlace);
                 this.renderReview();
+            });
+        }
+
+        // The list is ordered by score once, when it is loaded, and then each title or series keeps its place until it is
+        // completely dealt with. Without this a series sinks down the list as soon as its best episode is decided.
+        freezeOrder(keep) {
+            if (!keep || !this.reviewRank) { this.reviewRank = {}; }
+            const rank = this.reviewRank;
+            let next = 0;
+            Object.keys(rank).forEach((k) => { next = Math.max(next, rank[k] + 1); });
+            if (!keep || !this.groupStart) { this.groupStart = {}; }
+            this.reviewUnits().forEach((u) => {
+                if (!Object.prototype.hasOwnProperty.call(rank, u.id)) { rank[u.id] = next++; }
+                // how many episodes a series started with: whether it opens by itself must not flip as episodes are decided
+                if (u.kind === 'group' && !Object.prototype.hasOwnProperty.call(this.groupStart, u.key)) { this.groupStart[u.key] = u.items.length; }
             });
         }
 
@@ -547,28 +615,34 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
             const groups = {};
             const units = [];
             this.review.all.forEach((e) => {
-                if (!e.SeriesName) { units.push({ kind: 'single', items: [e], score: e.Score }); return; }
+                if (!e.SeriesName) { units.push({ kind: 'single', id: 's:' + this.reviewKey(e), items: [e], score: e.Score }); return; }
                 const k = e.SeriesName + '\u0001' + e.Holiday;
-                if (!groups[k]) { groups[k] = { kind: 'group', key: k, name: e.SeriesName, holiday: e.Holiday, items: [] }; }
+                if (!groups[k]) { groups[k] = { kind: 'group', id: 'g:' + k, key: k, name: e.SeriesName, holiday: e.Holiday, items: [] }; }
                 groups[k].items.push(e);
             });
             Object.keys(groups).forEach((k) => {
                 const g = groups[k];
                 g.score = Math.max.apply(null, g.items.map((e) => e.Score));
-                units.push(g.items.length === 1 ? { kind: 'single', items: g.items, score: g.score } : g);
+                // a series down to its last episode becomes a plain row but keeps the series' id, so it keeps its place
+                units.push(g.items.length === 1 ? { kind: 'single', id: g.id, items: g.items, score: g.score } : g);
             });
-            units.sort((a, b) => b.score - a.score || (a.items[0].Name < b.items[0].Name ? -1 : 1));
+            const rank = this.reviewRank || {};
+            const at = (u) => (Object.prototype.hasOwnProperty.call(rank, u.id) ? rank[u.id] : Infinity);
+            units.sort((a, b) => (at(a) === at(b) ? 0 : at(a) < at(b) ? -1 : 1) || b.score - a.score || (a.items[0].Name < b.items[0].Name ? -1 : 1));
             return units;
         }
 
         groupIsOpen(g) {
             if (Object.prototype.hasOwnProperty.call(this.groupOpen, g.key)) { return this.groupOpen[g.key]; }
             if (this.groupAll !== null) { return this.groupAll; }
-            return g.items.length <= 4;
+            const started = this.groupStart && Object.prototype.hasOwnProperty.call(this.groupStart, g.key) ? this.groupStart[g.key] : g.items.length;
+            return started <= 4;
         }
 
         reviewRow(e, holidayNames, inGroup) {
             const key = this.reviewKey(e);
+            const entry = el('div', { class: 'sp-review-entry', 'data-key': key, 'data-id': String(e.ItemId), 'data-open': 'false' });
+            entry._e = e;
             const row = el('label', { class: 'sp-review-item', 'data-key': key });
             row.appendChild(el('input', { type: 'checkbox', class: 'spReviewPick', 'data-id': key }));
             const main = el('div', { class: 'sp-review-main' });
@@ -576,10 +650,11 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
             title.appendChild(el('span', { class: 'sp-pill' }, String(e.Type || '').toLowerCase()));
             main.appendChild(title);
             if (e.SeriesName && !inGroup) { main.appendChild(el('div', { class: 'sp-review-series' }, e.SeriesName)); }
-            main.appendChild(el('div', { class: 'sp-review-reasons' }, 'Why: ' + ((e.Reasons || []).join(', ') || 'no evidence recorded')));
+            // always name the holiday: the same episode can be a candidate for more than one, in separate groups
+            main.appendChild(el('div', { class: 'sp-review-reasons' }, 'Why ' + (holidayNames[e.Holiday] || e.Holiday) + ': ' + ((e.Reasons || []).join(', ') || 'no evidence recorded')));
             row.appendChild(main);
             const meta = el('div', { class: 'sp-review-meta' });
-            if (!inGroup) { meta.appendChild(el('span', { class: 'sp-pill' }, holidayNames[e.Holiday] || e.Holiday)); }
+            meta.appendChild(el('span', { class: 'sp-pill sp-pill-holiday' }, holidayNames[e.Holiday] || e.Holiday));
             const pct = Math.round(e.Score * 100);
             const meter = el('div', { class: 'sp-meter', title: pct + '% sure' });
             meter.appendChild(el('i', { style: 'width:' + Math.max(4, Math.min(100, pct)) + '%' }));
@@ -587,10 +662,111 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
             meta.appendChild(el('span', {}, pct + '% sure'));
             row.appendChild(meta);
             const btns = el('div', { class: 'sp-rowbtns' });
-            btns.appendChild(el('button', { type: 'button', class: 'sp-rowbtn sp-no spRowNo', 'data-key': key, title: 'Reject', 'aria-label': 'Reject ' + e.Name }, '✕'));
-            btns.appendChild(el('button', { type: 'button', class: 'sp-rowbtn sp-ok spRowOk', 'data-key': key, title: 'Approve', 'aria-label': 'Approve ' + e.Name }, '✓'));
+            btns.appendChild(el('button', { type: 'button', class: 'sp-linkbtn spRowMore', 'aria-expanded': 'false', 'aria-label': 'Show details for ' + e.Name }, 'Details'));
+            const st = this.review.status;
+            // In the Approved list there is nothing to approve, and in the Rejected list nothing to reject; either can go back to review.
+            if (st !== 'Pending') { btns.appendChild(el('button', { type: 'button', class: 'sp-linkbtn spRowBack', 'data-key': key, title: 'Put back in the waiting list and look at it again', 'aria-label': 'Put ' + e.Name + ' back in review' }, 'Put back in review')); }
+            if (st !== 'Rejected') { btns.appendChild(el('button', { type: 'button', class: 'sp-rowbtn sp-no spRowNo', 'data-key': key, title: 'Reject', 'aria-label': 'Reject ' + e.Name }, '✕')); }
+            if (st !== 'Approved') { btns.appendChild(el('button', { type: 'button', class: 'sp-rowbtn sp-ok spRowOk', 'data-key': key, title: 'Approve', 'aria-label': 'Approve ' + e.Name }, '✓')); }
             row.appendChild(btns);
-            return row;
+            entry.appendChild(row);
+            entry.appendChild(el('div', { class: 'sp-detail' }));
+            return entry;
+        }
+
+        isExpanded(key) { return this.expandAll || this.expanded.has(key); }
+
+        // Opens or closes every row's detail panel to match the chosen state, then loads what is missing.
+        applyExpansion() {
+            const v = this.view;
+            Array.prototype.forEach.call(v.querySelectorAll('.sp-review-entry'), (en) => {
+                const open = this.isExpanded(en.getAttribute('data-key'));
+                en.setAttribute('data-open', String(open));
+                const b = en.querySelector('.spRowMore');
+                b.textContent = open ? 'Hide details' : 'Details';
+                b.setAttribute('aria-expanded', String(open));
+                b.setAttribute('aria-label', (open ? 'Hide' : 'Show') + ' details for ' + en._e.Name);
+            });
+            const all = v.querySelector('#spReviewMore');
+            all.textContent = this.expandAll ? 'Collapse all details' : 'Expand all details';
+            all.setAttribute('aria-pressed', String(this.expandAll));
+            this.ensureDetails();
+        }
+
+        // Asks Emby for the overview, air date and picture of every open row that is on screen and not yet known.
+        ensureDetails() {
+            const v = this.view;
+            const need = [];
+            Array.prototype.forEach.call(v.querySelectorAll('.sp-review-entry[data-open="true"]'), (en) => {
+                if (en.closest('.sp-group[data-open="false"]')) { return; } // rows of a closed series wait until it is opened
+                const id = en.getAttribute('data-id');
+                if (!Object.prototype.hasOwnProperty.call(this.detailCache, id) && !this.detailPending[id] && need.indexOf(id) < 0) { need.push(id); }
+            });
+            this.fillDetails();
+            for (let i = 0; i < need.length; i += 40) {
+                const batch = need.slice(i, i + 40);
+                batch.forEach((id) => { this.detailPending[id] = true; });
+                const url = ApiClient.getUrl('Users/' + ApiClient.getCurrentUserId() + '/Items', {
+                    Ids: batch.join(','), Fields: 'Overview,PremiereDate,ProductionYear', EnableImageTypes: 'Primary', Limit: batch.length
+                });
+                ApiClient.getJSON(url).then((r) => {
+                    const byId = {};
+                    ((r && r.Items) || []).forEach((it) => { byId[String(it.Id)] = it; });
+                    batch.forEach((id) => { this.detailCache[id] = byId[id] || null; delete this.detailPending[id]; });
+                    this.detailFailed = false;
+                    this.fillDetails();
+                }).catch((err) => {
+                    console.error('Seasonal Pass: details could not be loaded', err);
+                    batch.forEach((id) => { delete this.detailPending[id]; });
+                    this.detailFailed = true;
+                    this.fillDetails();
+                });
+            }
+        }
+
+        fillDetails() {
+            Array.prototype.forEach.call(this.view.querySelectorAll('.sp-review-entry[data-open="true"]'), (en) => {
+                const id = en.getAttribute('data-id');
+                const box = en.querySelector('.sp-detail');
+                const known = Object.prototype.hasOwnProperty.call(this.detailCache, id);
+                const state = known ? (this.detailCache[id] ? 'ready' : 'gone') : (this.detailFailed && !this.detailPending[id] ? 'failed' : 'loading');
+                if (box.getAttribute('data-state') === state && state !== 'loading') { return; }
+                box.setAttribute('data-state', state);
+                box.textContent = '';
+                if (state === 'loading') { box.appendChild(el('div', { class: 'sp-sub' }, 'Loading details...')); return; }
+                if (state === 'failed') { box.appendChild(el('div', { class: 'sp-sub' }, 'The details could not be loaded from Emby. Close and open this row to try again.')); return; }
+                if (state === 'gone') { box.appendChild(el('div', { class: 'sp-sub' }, 'Emby no longer has this title, so there is nothing more to show.')); return; }
+                this.buildDetail(box, this.detailCache[id], en._e);
+            });
+        }
+
+        buildDetail(box, it, e) {
+            const terms = matchedTerms(e.Reasons);
+            const tag = it.ImageTags && it.ImageTags.Primary;
+            if (tag) {
+                const img = el('img', { class: 'sp-thumb', alt: '', loading: 'lazy',
+                    src: ApiClient.getUrl('Items/' + it.Id + '/Images/Primary', { maxWidth: 480, quality: 80, tag: tag }) });
+                box.appendChild(img);
+            } else {
+                box.appendChild(el('div', { class: 'sp-thumb sp-thumb-none' }, 'No picture'));
+            }
+            const text = el('div', { class: 'sp-detail-text' });
+            const facts = [];
+            if (e.SeriesName) { facts.push(e.SeriesName); }
+            if (it.ParentIndexNumber != null && it.IndexNumber != null) { facts.push('Season ' + it.ParentIndexNumber + ', episode ' + it.IndexNumber); }
+            if (it.PremiereDate) {
+                const d = new Date(it.PremiereDate);
+                facts.push('Aired ' + (isNaN(d) ? it.PremiereDate : d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' })));
+            } else { facts.push(e.Type === 'Episode' ? 'Air date unknown' : (it.ProductionYear ? 'Year ' + it.ProductionYear : 'No date')); }
+            text.appendChild(el('div', { class: 'sp-detail-facts' }, facts.join(' · ')));
+            const ov = el('p', { class: 'sp-detail-overview' });
+            if (it.Overview) { ov.appendChild(highlighted(it.Overview, terms)); } else { ov.className += ' sp-sub'; ov.textContent = 'Emby has no overview for this title.'; }
+            text.appendChild(ov);
+            const link = el('a', { class: 'sp-detail-link', target: '_blank', rel: 'noopener',
+                href: location.pathname + '#!/item?id=' + encodeURIComponent(it.Id) + '&serverId=' + encodeURIComponent(ApiClient.serverId ? ApiClient.serverId() : (it.ServerId || '')) }, 'Open in Emby');
+            text.appendChild(link);
+            text.appendChild(el('button', { type: 'button', class: 'sp-linkbtn spRescanOne', 'data-key': this.reviewKey(e), title: 'Look at this title again with the current rules' }, 'Re-scan this title'));
+            box.appendChild(text);
         }
 
         renderReview() {
@@ -627,8 +803,9 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
                 const hi = Math.round(u.score * 100);
                 head.appendChild(el('span', { class: 'sp-sub' }, (lo === hi ? lo : lo + '-' + hi) + '% sure'));
                 const btns = el('div', { class: 'sp-rowbtns' });
-                btns.appendChild(el('button', { type: 'button', class: 'sp-btn spGroupNo', title: 'Reject all ' + u.items.length + ' episodes' }, 'Reject all'));
-                btns.appendChild(el('button', { type: 'button', class: 'sp-btn sp-primary spGroupOk', title: 'Approve all ' + u.items.length + ' episodes' }, 'Approve all'));
+                if (status !== 'Pending') { btns.appendChild(el('button', { type: 'button', class: 'sp-btn spGroupBack', title: 'Put all ' + u.items.length + ' episodes back in the waiting list' }, 'Put back in review')); }
+                if (status !== 'Rejected') { btns.appendChild(el('button', { type: 'button', class: 'sp-btn spGroupNo', title: 'Reject all ' + u.items.length + ' episodes' }, 'Reject all')); }
+                if (status !== 'Approved') { btns.appendChild(el('button', { type: 'button', class: 'sp-btn sp-primary spGroupOk', title: 'Approve all ' + u.items.length + ' episodes' }, 'Approve all')); }
                 head.appendChild(btns);
                 g.appendChild(head);
                 const body = el('div', { class: 'sp-group-body' });
@@ -654,6 +831,7 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
             gb.hidden = !hasGroups;
             gb.textContent = this.groupAll === true ? 'Close all series' : 'Open all series';
             box.setAttribute('data-evidence', this.evidenceShown ? 'show' : 'hide');
+            this.applyExpansion();
             this.updateSelection();
         }
 
@@ -682,6 +860,7 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
             more.hidden = !(n > 0 && n < total);
             more.textContent = 'Select all ' + total;
             v.querySelector('#spReviewPick').disabled = total === 0;
+            v.querySelector('#spReviewBack').hidden = !this.review || this.review.status === 'Pending';
         }
 
         toggleKeys(keys, on) {
@@ -704,12 +883,36 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
             }).catch(() => toast({ type: 'error', text: 'The choice was not saved.' }));
         }
 
-        post(body) {
+        post(body, path) {
             loading.show();
             return ApiClient.ajax({
-                type: 'POST', url: ApiClient.getUrl('SeasonalPass/Review/Decide'), dataType: 'json',
+                type: 'POST', url: ApiClient.getUrl(path || 'SeasonalPass/Review/Decide'), dataType: 'json',
                 contentType: 'application/json', data: JSON.stringify(body)
             }).then((r) => { loading.hide(); return r; }, (e) => { loading.hide(); throw e; });
+        }
+
+        // Looks at the chosen titles again with the current rules. With reset, any approve or reject is cleared first,
+        // so a title that is still a maybe goes back to the waiting list.
+        rescan(keys, reset) {
+            if (!keys || keys.length === 0) { toast({ type: 'info', text: 'Pick at least one title first.' }); return Promise.resolve(); }
+            this.hideUndo();
+            const plural = (n) => n + (n === 1 ? ' title' : ' titles');
+            return this.post({ Items: keys, Reset: !!reset }, 'SeasonalPass/Review/Rescan').then((r) => {
+                if (r.Busy) { toast({ type: 'info', text: 'A full scan is running right now. Try again in a minute.' }); return; }
+                const settled = r.Requested - r.Waiting;
+                let text;
+                if (reset) {
+                    text = r.Waiting + ' back in the waiting list' + (settled > 0 ? ', ' + settled + ' settled by the rules instead (it is now a clear match, or no longer matches)' : '') + '.';
+                } else {
+                    text = 'Looked at ' + plural(r.Scanned) + ' again: ' + r.Waiting + ' waiting for review' + (settled > 0 ? ', ' + settled + ' settled by the rules' : '') + '.';
+                }
+                if (r.TagsAdded || r.TagsRemoved) { text += ' Tags ' + (r.DryRun ? 'that would change' : 'changed') + ': ' + r.TagsAdded + ' added, ' + r.TagsRemoved + ' removed.'; }
+                if (r.DryRun) { text += ' (Dry run: no tags were changed.)'; }
+                toast({ type: 'info', text: text });
+                this.sel = new Set();
+                this.loadReview(true);
+                this.refreshStatus();
+            }).catch(() => toast({ type: 'error', text: 'The title could not be looked at again.' }));
         }
 
         showUndo(text, keys, previousStatus) {
@@ -735,7 +938,7 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
             const body = u.status === 'Pending' ? { Items: u.keys, Reset: true } : { Items: u.keys, Approve: u.status === 'Approved' };
             this.post(body).then(() => {
                 toast({ type: 'info', text: 'Put back.' });
-                this.loadReview();
+                this.loadReview(true);
                 this.refreshStatus();
             }).catch(() => toast({ type: 'error', text: 'Undo did not work.' }));
         }

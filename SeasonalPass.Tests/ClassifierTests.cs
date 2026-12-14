@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using SeasonalPass.Core;
 using Xunit;
@@ -70,6 +71,74 @@ namespace SeasonalPass.Tests
         [Fact]
         public void AirDateAloneNeverCreatesEvidence()
             => Assert.Equal(Decision.None, Classifier.Classify(Episode("Pilot", "Show", "Nothing seasonal.", new DateTime(2020, 12, 10)), "christmas").Decision);
+
+        private static System.Collections.Generic.Dictionary<string, Classification> AllHolidays(ItemFacts f)
+            => Classifier.BestFit(new[] { "christmas", "halloween", "thanksgiving" }.ToDictionary(k => k, k => Classifier.Classify(f, k)));
+
+        [Fact]
+        public void ASureMatchForOneHolidayRulesOutAMaybeForAnother()
+        {
+            // titled Halloween, but the overview mentions an elf: a Halloween episode, not a Christmas candidate
+            var all = AllHolidays(Episode("Halloween", "Last Man Standing", "The family argues about an elf on the shelf."));
+            Assert.Equal(Decision.Tag, all["halloween"].Decision);
+            Assert.Equal(Decision.None, all["christmas"].Decision);
+            Assert.Contains(all["christmas"].Reasons, r => r.StartsWith("not queued: a sure match for halloween"));
+        }
+
+        [Fact]
+        public void WithNoSureMatchTheMaybesStay()
+        {
+            var all = AllHolidays(Episode("The Party", "Show", "A ghost and an elf turn up."));
+            Assert.Equal(Decision.Review, all["christmas"].Decision);
+            Assert.Equal(Decision.Review, all["halloween"].Decision);
+        }
+
+        [Fact]
+        public void SureMatchesForSeveralHolidaysAllStay()
+        {
+            var all = AllHolidays(Episode("Halloween and Christmas Special", "Show"));
+            Assert.Equal(Decision.Tag, all["halloween"].Decision);
+            Assert.Equal(Decision.Tag, all["christmas"].Decision);
+        }
+
+        [Fact]
+        public void ReasonsNameTheWordThatMatched()
+        {
+            var c = Classifier.Classify(Episode("Episode 4", "Show", "A Ghost haunts the house."), "halloween");
+            Assert.Contains("overview: related term (\"ghost\")", c.Reasons);
+            var t = Classifier.Classify(Movie("The Christmas Party"), "christmas");
+            Assert.Contains("title: strong term (\"christmas\")", t.Reasons);
+        }
+
+        private static double AirScore(DateTime aired, HolidayWindow? window)
+            => Classifier.Classify(Episode("A Night With Santa", "Show", null, aired), "christmas", airWindow: window).Score;
+
+        [Fact]
+        public void AirBoostFollowsTheOwnersDates()
+        {
+            var plain = Classifier.Classify(Episode("A Night With Santa", "Show"), "christmas").Score;
+            var wide = new HolidayWindow { Kind = WindowKind.FixedDates, StartMonth = 11, StartDay = 15, EndMonth = 1, EndDay = 6 };
+            var narrow = new HolidayWindow { Kind = WindowKind.FixedDates, StartMonth = 12, StartDay = 20, EndMonth = 12, EndDay = 25 };
+            Assert.True(AirScore(new DateTime(2020, 11, 20), wide) > plain);   // outside the built-in range, inside the owner's
+            Assert.True(AirScore(new DateTime(2021, 1, 3), wide) > plain);     // the window wraps over New Year
+            Assert.Equal(plain, AirScore(new DateTime(2020, 12, 10), narrow)); // inside the built-in range, outside the owner's
+        }
+
+        [Fact]
+        public void AirBoostUsesTheDatesOfTheYearItAired()
+        {
+            var thanksgiving = new HolidayWindow { Kind = WindowKind.NthWeekday, Month = 11, Weekday = DayOfWeek.Thursday, Nth = 4, DaysBefore = 7, DaysAfter = 1 };
+            var plain = Classifier.Classify(Episode("A Night With Santa", "Show"), "christmas").Score;
+            Assert.True(AirScore(new DateTime(2020, 11, 24), thanksgiving) > plain);  // 2020: the fourth Thursday was Nov 26
+            Assert.Equal(plain, AirScore(new DateTime(2020, 11, 10), thanksgiving));
+        }
+
+        [Fact]
+        public void BuiltInDatesAreUsedWhenNoWindowIsGiven()
+        {
+            var plain = Classifier.Classify(Episode("A Night With Santa", "Show"), "christmas").Score;
+            Assert.True(AirScore(new DateTime(2020, 12, 10), null) > plain);
+        }
 
         [Fact]
         public void AirDateNudgesRelatedTermIntoReviewToTag()

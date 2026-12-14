@@ -47,6 +47,15 @@ namespace SeasonalPass.Services
         public bool Reset { get; set; }
     }
 
+    [Authenticated(Roles = "Admin")]
+    [Route("/SeasonalPass/Review/Rescan", "POST", Summary = "Looks at chosen titles again with the current rules. Items are written as 'itemId:holiday'. Reset first puts decided entries back to Pending.")]
+    public class RescanRequest : IReturn<object>
+    {
+        public string[] Items { get; set; } = Array.Empty<string>();
+
+        public bool Reset { get; set; }
+    }
+
     public class SeasonalPassApiService : IService
     {
         private static SeasonalPassHost Host => SeasonalPassHost.Instance ?? throw new InvalidOperationException("Seasonal Pass is not running yet");
@@ -104,10 +113,10 @@ namespace SeasonalPass.Services
             return new Dictionary<string, object> { ["Total"] = total, ["Items"] = items };
         }
 
-        public object Post(DecideRequest request)
+        private static List<(long, string)> ParseItems(string[]? items)
         {
             var parsed = new List<(long, string)>();
-            foreach (var raw in request.Items ?? Array.Empty<string>())
+            foreach (var raw in items ?? Array.Empty<string>())
             {
                 var parts = raw.Split(':', 2);
                 if (parts.Length == 2 && long.TryParse(parts[0], out var id))
@@ -115,6 +124,42 @@ namespace SeasonalPass.Services
                     parsed.Add((id, parts[1]));
                 }
             }
+
+            return parsed;
+        }
+
+        public object Post(RescanRequest request)
+        {
+            var parsed = ParseItems(request.Items);
+            if (request.Reset)
+            {
+                Host.Tagger.Undecide(parsed);
+            }
+
+            var report = Host.Tagger.Rescan(Plugin.Instance!.Configuration, parsed.Select(p => p.Item1));
+            if (report == null)
+            {
+                return new Dictionary<string, object> { ["Busy"] = true };
+            }
+
+            // Where each requested title ended up: waiting for review, or settled by the rules (tagged or ruled out).
+            var waiting = parsed.Count(p => Host.Tagger.Queue.Find(p.Item1, p.Item2)?.Status == ReviewStatus.Pending);
+            return new Dictionary<string, object>
+            {
+                ["Busy"] = false,
+                ["Requested"] = parsed.Count,
+                ["Waiting"] = waiting,
+                ["Scanned"] = report.Scanned,
+                ["TagsAdded"] = report.TagsAdded,
+                ["TagsRemoved"] = report.TagsRemoved,
+                ["DryRun"] = report.DryRun,
+                ["Samples"] = report.Samples,
+            };
+        }
+
+        public object Post(DecideRequest request)
+        {
+            var parsed = ParseItems(request.Items);
 
             var updated = request.Reset ? Host.Tagger.Undecide(parsed) : Host.Tagger.Decide(parsed, request.Approve);
             return new Dictionary<string, object> { ["Updated"] = updated };
