@@ -102,7 +102,7 @@ window.ApiClient = {
         if (id === '103') { hres[id] = null; return; }
         if (id === '101') { hres[id] = [{ Key: 'christmas', State: 'Waiting', Score: 0.35, Reasons: ['overview: related term ("ghost")'], HasTag: false, Ours: false }, { Key: 'halloween', State: 'Tagged', Score: 0.9, Reasons: ['title: strong term'], HasTag: true, Ours: true }]; return; }
         if (id === '102') { hres[id] = [{ Key: 'christmas', State: 'Manual', Score: 0, Reasons: [], HasTag: true, Ours: false }, { Key: 'halloween', State: 'Approved', Score: 0.6, Reasons: ['added by you'], HasTag: true, Ours: true }]; return; }
-        hres[id] = [{ Key: 'christmas', State: 'Waiting', Score: 0.5, Reasons: [], HasTag: false, Ours: false }, { Key: 'halloween', State: 'NoMatch', Score: 0, Reasons: [], HasTag: false, Ours: false }];
+        hres[id] = [{ Key: 'christmas', State: 'Outdated', Score: 0.4, Reasons: [], HasTag: false, Ours: false }, { Key: 'halloween', State: 'WillBeTagged', Score: 0.8, Reasons: [], HasTag: false, Ours: false }];
       });
       return Promise.resolve(hres);
     }
@@ -391,6 +391,17 @@ window.define = function (deps, factory) {
     return wait(60);
   }).then(function () {
     check('later titles do not move either', order() === '9004', order());
+    // a leftover waiting entry that the current rules no longer call a maybe, next to a sure match for another holiday
+    page.expandAll = true; page.holidayCache = {}; page.applyExpansion();
+    return wait(100);
+  }).then(function () {
+    var box = q('.sp-review-entry[data-key="9004:christmas"] .sp-hol');
+    check('the block says each holiday is decided on its own', box && /decided on its own/.test(box.textContent) && /never changes the others/.test(box.textContent), box ? box.textContent : 'no block');
+    var r0 = box.querySelectorAll('.sp-hol-row');
+    check('a leftover waiting entry is called out and offers a re-scan of that title', /no longer a maybe/.test(r0[0].textContent) && r0[0].querySelector('.spRescanOne') !== null && r0[0].querySelector('.spRescanOne').getAttribute('data-key') === '9004:christmas', r0[0].textContent);
+    check('the sure match for the other holiday is shown as such', /A sure match \(80% sure\)/.test(r0[1].textContent) && r0[1].querySelector('.spHolNo') !== null, r0[1].textContent);
+    check('Move suggests the holiday the title already fits', box.querySelector('.sp-hol-move select').value === 'halloween', box.querySelector('.sp-hol-move select').value);
+    page.expandAll = false; page.expanded = new Set(); page.applyExpansion();
     // ---- holiday tags: reject one, tag one, put one back, and move ----
     page.holidayAction('101', 'halloween', 'no');
     return wait(80);

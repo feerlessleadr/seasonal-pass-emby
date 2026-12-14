@@ -1,6 +1,6 @@
 # STATUS: Seasonal Pass (seasonal-pass-emby)
 
-Last updated: 2026-12-14. Version 0.5.5 released (v0.5.5.0). Review tab shows every holiday tag on a title with per-holiday Don't tag, Tag it and Put back, plus Move to another holiday. MIT LICENSE added.
+Last updated: 2026-12-14. Version 0.5.5 released (v0.5.5.0). 0.5.6 built and tested, NOT committed or released: leftover waiting entries are called out in the holiday block, each-holiday-is-separate note, Move preselects the best-fit holiday.
 
 ## What this is
 An Emby plugin: classifies holiday movies/series/episodes, tags them, and shows a home-screen row per holiday only during its date window.

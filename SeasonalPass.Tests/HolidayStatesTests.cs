@@ -19,6 +19,8 @@ namespace SeasonalPass.Tests
         [InlineData(null, false, false, Decision.Tag, "WillBeTagged")]
         [InlineData(null, false, false, Decision.Review, "Waiting")]
         [InlineData(ReviewStatus.Pending, false, false, Decision.Review, "Waiting")]
+        [InlineData(ReviewStatus.Pending, false, false, Decision.None, "Outdated")]
+        [InlineData(ReviewStatus.Pending, false, false, Decision.Tag, "Outdated")]
         [InlineData(null, false, false, Decision.None, "NoMatch")]
         public void StateFollowsDecisionThenTagThenRules(ReviewStatus? status, bool hasTag, bool ours, Decision decision, string expected)
             => Assert.Equal(expected, HolidayStates.StateOf(status, hasTag, ours, decision));

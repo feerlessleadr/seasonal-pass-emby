@@ -789,6 +789,7 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
                 case 'Tagged': return 'Tagged: a sure match (' + pct + ').';
                 case 'WillBeTagged': return 'A sure match (' + pct + '). The tag is added at the next scan.';
                 case 'Waiting': return 'Waiting for your review (' + pct + ').';
+                case 'Outdated': return 'Still in the waiting list from an older scan, but with the current rules it is no longer a maybe. Re-scan clears it.';
                 default: return 'No match. Not tagged.';
             }
         }
@@ -810,6 +811,7 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
                 if (state === 'gone') { box.hidden = true; return; }
                 box.hidden = false;
                 box.appendChild(el('div', { class: 'sp-hol-head' }, 'Holiday tags on this title'));
+                if (state === 'ready') { box.appendChild(el('div', { class: 'sp-sub sp-hol-note' }, 'Each holiday is decided on its own: rejecting or approving one never changes the others.')); }
                 if (state === 'loading') { box.appendChild(el('div', { class: 'sp-sub' }, 'Loading...')); return; }
                 if (state === 'failed') { box.appendChild(el('div', { class: 'sp-sub' }, 'The holiday tags could not be loaded.')); return; }
                 list.forEach((h) => {
@@ -821,6 +823,7 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
                     if (['Tagged', 'WillBeTagged', 'Waiting', 'Approved'].indexOf(h.State) >= 0) { act('spHolNo', "Don't tag", "Don't tag as"); }
                     if (['Waiting', 'NoMatch', 'Rejected'].indexOf(h.State) >= 0) { act('spHolOk', 'Tag it', 'Tag as'); }
                     if (['Approved', 'Rejected'].indexOf(h.State) >= 0) { act('spHolBack', 'Put back in review', 'Put back in review:'); }
+                    if (h.State === 'Outdated') { row.appendChild(el('button', { type: 'button', class: 'sp-linkbtn spRescanOne', 'data-key': id + ':' + h.Key, 'aria-label': 'Re-scan ' + e.Name }, 'Re-scan this title')); }
                     box.appendChild(row);
                 });
                 const others = this.moveHolidays().filter((h) => h.Key !== e.Holiday);
@@ -829,6 +832,9 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
                     mv.appendChild(el('span', { class: 'sp-sub' }, 'Wrong holiday? Take it off ' + (names[e.Holiday] || e.Holiday) + ' and put it under'));
                     const sel = el('select', { class: 'sp-input', 'aria-label': 'Holiday to move ' + e.Name + ' to' });
                     others.forEach((h) => sel.appendChild(el('option', { value: h.Key }, h.DisplayName)));
+                    // suggest the holiday this title already fits best, if there is one
+                    const fit = list.filter((h) => h.Key !== e.Holiday && ['Tagged', 'WillBeTagged', 'Approved'].indexOf(h.State) >= 0 && others.some((o) => o.Key === h.Key))[0];
+                    if (fit) { sel.value = fit.Key; }
                     mv.appendChild(sel);
                     mv.appendChild(el('button', { type: 'button', class: 'sp-btn spMoveOne', 'data-key': this.reviewKey(e) }, 'Move'));
                     box.appendChild(mv);

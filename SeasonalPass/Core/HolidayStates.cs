@@ -12,6 +12,7 @@ namespace SeasonalPass.Core
         public const string WillBeTagged = "WillBeTagged"; // a sure match whose tag is added at the next scan
         public const string Waiting = "Waiting";         // a maybe, waiting for you
         public const string NoMatch = "NoMatch";
+        public const string Outdated = "Outdated";       // still listed for review, but the current rules no longer call it a maybe (clears on a re-scan)
 
         public static string StateOf(ReviewStatus? status, bool hasTag, bool ours, Decision decision)
         {
@@ -28,6 +29,11 @@ namespace SeasonalPass.Core
             if (hasTag && !ours)
             {
                 return Manual;
+            }
+
+            if (status == ReviewStatus.Pending && decision != Decision.Review)
+            {
+                return Outdated;
             }
 
             return decision switch
