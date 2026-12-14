@@ -2,7 +2,8 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
     'use strict';
 
     const pluginId = 'c23ebe2c-4898-4d05-812e-63ab06f11886';
-    const REVIEW_PAGE = 50;
+    const REVIEW_UNITS = 25;   // series groups and single titles shown per page
+    const REVIEW_FETCH = 500;  // most the server sends in one request
     const ICONS = { christmas: '🎄', halloween: '🎃', thanksgiving: '🦃', easter: '🐣', valentines: '💝' };
     const LAYOUT_HINT = {
         TwoRows: 'Movies and Episodes each get their own row.',
@@ -86,7 +87,13 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
             this.libraries = [];
             this.hidden = {};
             this.dirty = false;
-            this.reviewSkip = 0;
+            this.reviewPage = 0;
+            this.review = { status: 'Pending', all: [] };
+            this.sel = new Set();
+            this.groupOpen = {};
+            this.groupAll = null;
+            this.evidenceShown = true;
+            this.undo = null;
             const q = (s) => view.querySelector(s);
 
             q('#spSave').addEventListener('click', () => this.save(false));
@@ -99,17 +106,52 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
             // review
             fillSeg(q('#spReviewStatus'), [
                 { value: 'Pending', label: 'Waiting for review' }, { value: 'Approved', label: 'Approved' }, { value: 'Rejected', label: 'Rejected' }], 'Pending');
-            const again = () => { this.reviewSkip = 0; this.loadReview(); };
+            const again = () => { this.hideUndo(); this.loadReview(); };
             q('#spReviewStatus').addEventListener('change', again);
             q('#spReviewHoliday').addEventListener('change', again);
-            q('#spReviewPrev').addEventListener('click', () => { this.reviewSkip = Math.max(0, this.reviewSkip - REVIEW_PAGE); this.loadReview(); });
-            q('#spReviewNext').addEventListener('click', () => { this.reviewSkip += REVIEW_PAGE; this.loadReview(); });
-            q('#spReviewApprove').addEventListener('click', () => this.decide(true));
-            q('#spReviewReject').addEventListener('click', () => this.decide(false));
-            q('#spReviewAll').addEventListener('change', (e) => {
-                view.querySelectorAll('.spReviewPick').forEach((x) => { x.checked = e.target.checked; });
+            const turn = (d) => { this.reviewPage = Math.max(0, this.reviewPage + d); this.renderReview(); q('#spReviewBar').scrollIntoView({ block: 'nearest' }); };
+            Array.prototype.forEach.call(view.querySelectorAll('.spPrev'), (b) => b.addEventListener('click', () => turn(-1)));
+            Array.prototype.forEach.call(view.querySelectorAll('.spNext'), (b) => b.addEventListener('click', () => turn(1)));
+            q('#spReviewApprove').addEventListener('click', () => this.decide(Array.from(this.sel), true));
+            q('#spReviewReject').addEventListener('click', () => this.decide(Array.from(this.sel), false));
+            q('#spReviewClear').addEventListener('click', () => { this.sel = new Set(); this.updateSelection(); });
+            q('#spReviewSelectAll').addEventListener('click', () => { this.sel = new Set(this.review.all.map((e) => this.reviewKey(e))); this.updateSelection(); });
+            q('#spReviewPick').addEventListener('click', () => this.pickBySureness());
+            q('#spReviewUndoBtn').addEventListener('click', () => this.undoLast());
+            q('#spReviewAll').addEventListener('change', (e) => this.toggleKeys(this.reviewPageKeys || [], e.target.checked));
+            q('#spReviewDetails').addEventListener('click', (e) => {
+                this.evidenceShown = !this.evidenceShown;
+                e.currentTarget.textContent = this.evidenceShown ? 'Hide evidence' : 'Show evidence';
+                e.currentTarget.setAttribute('aria-pressed', String(this.evidenceShown));
+                q('#spReviewList').setAttribute('data-evidence', this.evidenceShown ? 'show' : 'hide');
             });
-
+            q('#spReviewGroups').addEventListener('click', () => {
+                this.groupAll = this.groupAll !== true;
+                this.groupOpen = {};
+                this.renderReview();
+            });
+            // one set of listeners on the list covers every row and group, however often it is redrawn
+            const list = q('#spReviewList');
+            list.addEventListener('change', (e) => {
+                const t = e.target;
+                if (t.classList.contains('spReviewPick')) { this.toggleKeys([t.getAttribute('data-id')], t.checked); }
+                if (t.classList.contains('spGroupPick')) { this.toggleKeys(t.closest('.sp-group')._keys, t.checked); }
+            });
+            list.addEventListener('click', (e) => {
+                const b = e.target.closest ? e.target.closest('button') : null;
+                if (!b) { return; }
+                e.preventDefault();
+                if (b.classList.contains('spRowOk') || b.classList.contains('spRowNo')) { this.decide([b.getAttribute('data-key')], b.classList.contains('spRowOk')); return; }
+                const g = b.closest('.sp-group');
+                if (!g) { return; }
+                if (b.classList.contains('spGroupOk') || b.classList.contains('spGroupNo')) { this.decide(g._keys.slice(), b.classList.contains('spGroupOk')); return; }
+                if (b.classList.contains('spGroupToggle')) {
+                    const open = g.getAttribute('data-open') !== 'true';
+                    this.groupOpen[g.getAttribute('data-gkey')] = open;
+                    g.setAttribute('data-open', String(open));
+                    b.setAttribute('aria-expanded', String(open));
+                }
+            });
             // anything changed in the settings panels marks the page as having unsaved changes
             const settingsArea = '[data-panel="holidays"],[data-panel="people"],[data-panel="library"],#spBanner';
             const onEdit = (e) => {
@@ -472,75 +514,239 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
             sel.value = keep || '';
         }
 
+        reviewKey(e) { return e.ItemId + ':' + e.Holiday; }
+
+        // Loads the whole list for the chosen filters (the server sends at most REVIEW_FETCH at a time),
+        // so titles can be grouped by series and picked across pages.
         loadReview() {
             const v = this.view;
             const status = v.querySelector('#spReviewStatus').getAttribute('data-value');
             const holiday = v.querySelector('#spReviewHoliday').value;
-            const params = { Status: status, Skip: this.reviewSkip, Take: REVIEW_PAGE };
-            if (holiday) { params.Holiday = holiday; }
-            return ApiClient.getJSON(ApiClient.getUrl('SeasonalPass/Review', params)).then((r) => this.renderReview(r, status));
+            const ticket = (this.reviewTicket = (this.reviewTicket || 0) + 1);
+            const all = [];
+            const step = (skip) => {
+                const params = { Status: status, Skip: skip, Take: REVIEW_FETCH };
+                if (holiday) { params.Holiday = holiday; }
+                return ApiClient.getJSON(ApiClient.getUrl('SeasonalPass/Review', params)).then((r) => {
+                    const items = r.Items || [];
+                    items.forEach((e) => all.push(e));
+                    return items.length > 0 && all.length < r.Total ? step(all.length) : null;
+                });
+            };
+            return step(0).then(() => {
+                if (ticket !== this.reviewTicket) { return; } // a newer request replaced this one
+                this.review = { status: status, all: all };
+                this.reviewPage = 0;
+                this.sel = new Set();
+                this.renderReview();
+            });
         }
 
-        renderReview(r, status) {
+        // Episodes of the same series (and holiday) form one group; everything else is a single row. Best score first.
+        reviewUnits() {
+            const groups = {};
+            const units = [];
+            this.review.all.forEach((e) => {
+                if (!e.SeriesName) { units.push({ kind: 'single', items: [e], score: e.Score }); return; }
+                const k = e.SeriesName + '\u0001' + e.Holiday;
+                if (!groups[k]) { groups[k] = { kind: 'group', key: k, name: e.SeriesName, holiday: e.Holiday, items: [] }; }
+                groups[k].items.push(e);
+            });
+            Object.keys(groups).forEach((k) => {
+                const g = groups[k];
+                g.score = Math.max.apply(null, g.items.map((e) => e.Score));
+                units.push(g.items.length === 1 ? { kind: 'single', items: g.items, score: g.score } : g);
+            });
+            units.sort((a, b) => b.score - a.score || (a.items[0].Name < b.items[0].Name ? -1 : 1));
+            return units;
+        }
+
+        groupIsOpen(g) {
+            if (Object.prototype.hasOwnProperty.call(this.groupOpen, g.key)) { return this.groupOpen[g.key]; }
+            if (this.groupAll !== null) { return this.groupAll; }
+            return g.items.length <= 4;
+        }
+
+        reviewRow(e, holidayNames, inGroup) {
+            const key = this.reviewKey(e);
+            const row = el('label', { class: 'sp-review-item', 'data-key': key });
+            row.appendChild(el('input', { type: 'checkbox', class: 'spReviewPick', 'data-id': key }));
+            const main = el('div', { class: 'sp-review-main' });
+            const title = el('div', { class: 'sp-review-title' }, e.Name);
+            title.appendChild(el('span', { class: 'sp-pill' }, String(e.Type || '').toLowerCase()));
+            main.appendChild(title);
+            if (e.SeriesName && !inGroup) { main.appendChild(el('div', { class: 'sp-review-series' }, e.SeriesName)); }
+            main.appendChild(el('div', { class: 'sp-review-reasons' }, 'Why: ' + ((e.Reasons || []).join(', ') || 'no evidence recorded')));
+            row.appendChild(main);
+            const meta = el('div', { class: 'sp-review-meta' });
+            if (!inGroup) { meta.appendChild(el('span', { class: 'sp-pill' }, holidayNames[e.Holiday] || e.Holiday)); }
+            const pct = Math.round(e.Score * 100);
+            const meter = el('div', { class: 'sp-meter', title: pct + '% sure' });
+            meter.appendChild(el('i', { style: 'width:' + Math.max(4, Math.min(100, pct)) + '%' }));
+            meta.appendChild(meter);
+            meta.appendChild(el('span', {}, pct + '% sure'));
+            row.appendChild(meta);
+            const btns = el('div', { class: 'sp-rowbtns' });
+            btns.appendChild(el('button', { type: 'button', class: 'sp-rowbtn sp-no spRowNo', 'data-key': key, title: 'Reject', 'aria-label': 'Reject ' + e.Name }, '✕'));
+            btns.appendChild(el('button', { type: 'button', class: 'sp-rowbtn sp-ok spRowOk', 'data-key': key, title: 'Approve', 'aria-label': 'Approve ' + e.Name }, '✓'));
+            row.appendChild(btns);
+            return row;
+        }
+
+        renderReview() {
             const v = this.view;
             const box = v.querySelector('#spReviewList');
-            box.textContent = '';
-            v.querySelector('#spReviewAll').checked = false;
-            const items = r.Items || [];
-            if (items.length === 0 && this.reviewSkip > 0) { this.reviewSkip = 0; return this.loadReview(); }
+            const status = this.review.status;
+            const units = this.reviewUnits();
+            const pages = Math.max(1, Math.ceil(units.length / REVIEW_UNITS));
+            if (this.reviewPage >= pages) { this.reviewPage = pages - 1; }
+            const shown = units.slice(this.reviewPage * REVIEW_UNITS, (this.reviewPage + 1) * REVIEW_UNITS);
+            this.reviewPageKeys = [];
             const holidayNames = {};
             (this.config.Holidays || []).forEach((h) => { holidayNames[h.Key] = h.DisplayName; });
-            items.forEach((e) => {
-                const row = el('label', { class: 'sp-review-item' });
-                const pick = el('input', { type: 'checkbox', class: 'spReviewPick', 'data-id': e.ItemId + ':' + e.Holiday });
-                row.appendChild(pick);
-                const main = el('div', { class: 'sp-review-main' });
-                const title = el('div', { class: 'sp-review-title' }, e.Name);
-                title.appendChild(el('span', { class: 'sp-pill' }, String(e.Type || '').toLowerCase()));
-                main.appendChild(title);
-                if (e.SeriesName) { main.appendChild(el('div', { class: 'sp-review-series' }, e.SeriesName)); }
-                main.appendChild(el('div', { class: 'sp-review-reasons' }, (e.Reasons || []).join(', ')));
-                row.appendChild(main);
-                const meta = el('div', { class: 'sp-review-meta' });
-                meta.appendChild(el('span', { class: 'sp-pill' }, holidayNames[e.Holiday] || e.Holiday));
-                const pct = Math.round(e.Score * 100);
-                const meter = el('div', { class: 'sp-meter', title: pct + '% sure' });
-                meter.appendChild(el('i', { style: 'width:' + Math.max(4, Math.min(100, pct)) + '%' }));
-                meta.appendChild(meter);
-                meta.appendChild(el('span', {}, pct + '% sure'));
-                row.appendChild(meta);
-                box.appendChild(row);
+
+            box.textContent = '';
+            shown.forEach((u) => {
+                if (u.kind === 'single') {
+                    this.reviewPageKeys.push(this.reviewKey(u.items[0]));
+                    box.appendChild(this.reviewRow(u.items[0], holidayNames, false));
+                    return;
+                }
+                const open = this.groupIsOpen(u);
+                const keys = u.items.map((e) => this.reviewKey(e));
+                keys.forEach((k) => this.reviewPageKeys.push(k));
+                const g = el('div', { class: 'sp-group', 'data-open': String(open), 'data-gkey': u.key });
+                const head = el('div', { class: 'sp-group-head' });
+                head.appendChild(el('input', { type: 'checkbox', class: 'spGroupPick', 'aria-label': 'Select every episode of ' + u.name }));
+                const tog = el('button', { type: 'button', class: 'sp-group-toggle spGroupToggle', 'aria-expanded': String(open) });
+                tog.appendChild(el('span', { class: 'sp-caret', 'aria-hidden': 'true' }, '▸'));
+                tog.appendChild(document.createTextNode(u.name + ' · ' + u.items.length + ' episodes'));
+                tog.appendChild(el('span', { class: 'sp-pill' }, holidayNames[u.holiday] || u.holiday));
+                head.appendChild(tog);
+                const lo = Math.round(Math.min.apply(null, u.items.map((e) => e.Score)) * 100);
+                const hi = Math.round(u.score * 100);
+                head.appendChild(el('span', { class: 'sp-sub' }, (lo === hi ? lo : lo + '-' + hi) + '% sure'));
+                const btns = el('div', { class: 'sp-rowbtns' });
+                btns.appendChild(el('button', { type: 'button', class: 'sp-btn spGroupNo', title: 'Reject all ' + u.items.length + ' episodes' }, 'Reject all'));
+                btns.appendChild(el('button', { type: 'button', class: 'sp-btn sp-primary spGroupOk', title: 'Approve all ' + u.items.length + ' episodes' }, 'Approve all'));
+                head.appendChild(btns);
+                g.appendChild(head);
+                const body = el('div', { class: 'sp-group-body' });
+                u.items.forEach((e) => body.appendChild(this.reviewRow(e, holidayNames, true)));
+                g.appendChild(body);
+                g._keys = keys;
+                box.appendChild(g);
             });
-            if (items.length === 0) {
+            if (units.length === 0) {
                 const empty = el('div', { class: 'sp-empty' });
                 empty.appendChild(el('span', { class: 'sp-emoji', 'aria-hidden': 'true' }, status === 'Pending' ? '✅' : '📭'));
                 empty.appendChild(el('div', {}, status === 'Pending' ? 'Nothing is waiting for review.' : 'Nothing here yet.'));
                 box.appendChild(empty);
             }
-            const from = items.length === 0 ? 0 : this.reviewSkip + 1;
-            v.querySelector('#spReviewInfo').textContent = r.Total === 0 ? '' : 'Showing ' + from + ' to ' + (this.reviewSkip + items.length) + ' of ' + r.Total + '.';
-            v.querySelector('#spReviewPrev').disabled = this.reviewSkip === 0;
-            v.querySelector('#spReviewNext').disabled = this.reviewSkip + items.length >= r.Total;
-            v.querySelector('#spReviewApprove').disabled = items.length === 0;
-            v.querySelector('#spReviewReject').disabled = items.length === 0;
+
+            const total = this.review.all.length;
+            const info = total === 0 ? '' : 'Page ' + (this.reviewPage + 1) + ' of ' + pages + ' · ' + total + (total === 1 ? ' title' : ' titles');
+            Array.prototype.forEach.call(v.querySelectorAll('.spInfo'), (x) => { x.textContent = info; });
+            Array.prototype.forEach.call(v.querySelectorAll('.spPrev'), (x) => { x.disabled = this.reviewPage === 0; });
+            Array.prototype.forEach.call(v.querySelectorAll('.spNext'), (x) => { x.disabled = this.reviewPage >= pages - 1; });
+            const hasGroups = units.some((u) => u.kind === 'group');
+            const gb = v.querySelector('#spReviewGroups');
+            gb.hidden = !hasGroups;
+            gb.textContent = this.groupAll === true ? 'Close all series' : 'Open all series';
+            box.setAttribute('data-evidence', this.evidenceShown ? 'show' : 'hide');
+            this.updateSelection();
         }
 
-        decide(approve) {
-            const picked = Array.prototype.map.call(this.view.querySelectorAll('.spReviewPick:checked'), (x) => x.getAttribute('data-id'));
-            if (picked.length === 0) { toast({ type: 'info', text: 'Check at least one title first.' }); return; }
+        // Keeps every checkbox, the top bar and the group boxes in step with the chosen set.
+        updateSelection() {
+            const v = this.view;
+            const n = this.sel.size;
+            const total = this.review ? this.review.all.length : 0;
+            Array.prototype.forEach.call(v.querySelectorAll('.spReviewPick'), (x) => { x.checked = this.sel.has(x.getAttribute('data-id')); });
+            Array.prototype.forEach.call(v.querySelectorAll('.sp-group'), (g) => {
+                const on = g._keys.filter((k) => this.sel.has(k)).length;
+                const box = g.querySelector('.spGroupPick');
+                box.checked = on === g._keys.length;
+                box.indeterminate = on > 0 && on < g._keys.length;
+            });
+            const pageKeys = this.reviewPageKeys || [];
+            const onPage = pageKeys.filter((k) => this.sel.has(k)).length;
+            const all = v.querySelector('#spReviewAll');
+            all.checked = pageKeys.length > 0 && onPage === pageKeys.length;
+            all.indeterminate = onPage > 0 && onPage < pageKeys.length;
+            all.disabled = pageKeys.length === 0;
+            const bar = v.querySelector('#spReviewBar');
+            bar.setAttribute('data-selected', String(n));
+            v.querySelector('#spReviewBarText').textContent = n === 0 ? 'Select this page' : n + (n === 1 ? ' title selected' : ' titles selected');
+            const more = v.querySelector('#spReviewSelectAll');
+            more.hidden = !(n > 0 && n < total);
+            more.textContent = 'Select all ' + total;
+            v.querySelector('#spReviewPick').disabled = total === 0;
+        }
+
+        toggleKeys(keys, on) {
+            keys.forEach((k) => { if (on) { this.sel.add(k); } else { this.sel.delete(k); } });
+            this.updateSelection();
+        }
+
+        // Sends a decision for the given titles, takes them off the list at once and offers Undo.
+        decide(keys, approve) {
+            if (!keys || keys.length === 0) { toast({ type: 'info', text: 'Pick at least one title first.' }); return; }
+            const before = this.review.status;
+            const entries = this.review.all.filter((e) => keys.indexOf(this.reviewKey(e)) >= 0);
+            this.post({ Items: keys, Approve: approve }).then((r) => {
+                const gone = new Set(keys);
+                this.review.all = this.review.all.filter((e) => !gone.has(this.reviewKey(e)));
+                keys.forEach((k) => this.sel.delete(k));
+                this.renderReview();
+                this.refreshStatus();
+                this.showUndo((approve ? 'Approved ' : 'Rejected ') + r.Updated + (r.Updated === 1 ? ' title' : ' titles') + '. Tags change on the next scan.', keys, before, entries);
+            }).catch(() => toast({ type: 'error', text: 'The choice was not saved.' }));
+        }
+
+        post(body) {
             loading.show();
-            ApiClient.ajax({
+            return ApiClient.ajax({
                 type: 'POST', url: ApiClient.getUrl('SeasonalPass/Review/Decide'), dataType: 'json',
-                contentType: 'application/json', data: JSON.stringify({ Items: picked, Approve: approve })
-            }).then((r) => {
-                loading.hide();
-                toast({ type: 'info', text: (approve ? 'Approved ' : 'Rejected ') + r.Updated + '. The tags change on the next scan.' });
+                contentType: 'application/json', data: JSON.stringify(body)
+            }).then((r) => { loading.hide(); return r; }, (e) => { loading.hide(); throw e; });
+        }
+
+        showUndo(text, keys, previousStatus) {
+            const v = this.view;
+            if (this.undoTimer) { clearTimeout(this.undoTimer); }
+            this.undo = { keys: keys, status: previousStatus };
+            v.querySelector('#spReviewUndoText').textContent = text;
+            v.querySelector('#spReviewUndo').hidden = false;
+            this.undoTimer = setTimeout(() => this.hideUndo(), 12000);
+        }
+
+        hideUndo() {
+            if (this.undoTimer) { clearTimeout(this.undoTimer); this.undoTimer = null; }
+            this.undo = null;
+            this.view.querySelector('#spReviewUndo').hidden = true;
+        }
+
+        // Puts the last decision back the way it was (waiting, or the earlier approve or reject).
+        undoLast() {
+            const u = this.undo;
+            if (!u) { return; }
+            this.hideUndo();
+            const body = u.status === 'Pending' ? { Items: u.keys, Reset: true } : { Items: u.keys, Approve: u.status === 'Approved' };
+            this.post(body).then(() => {
+                toast({ type: 'info', text: 'Put back.' });
                 this.loadReview();
                 this.refreshStatus();
-            }).catch(() => {
-                loading.hide();
-                toast({ type: 'error', text: 'The choice was not saved.' });
-            });
+            }).catch(() => toast({ type: 'error', text: 'Undo did not work.' }));
+        }
+
+        pickBySureness() {
+            const min = parseFloat(this.view.querySelector('#spReviewMin').value);
+            const keys = this.review.all.filter((e) => e.Score >= min).map((e) => this.reviewKey(e));
+            if (keys.length === 0) { toast({ type: 'info', text: 'Nothing is that sure yet. Try a lower percentage.' }); return; }
+            this.sel = new Set(keys);
+            this.updateSelection();
+            toast({ type: 'info', text: keys.length + (keys.length === 1 ? ' title' : ' titles') + ' selected. Check them, then use Approve selected at the top.' });
         }
 
         onResume(options) {

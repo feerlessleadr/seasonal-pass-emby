@@ -136,6 +136,35 @@
                 .sp-pill { display: inline-block; padding: .1em .65em; border-radius: 1em; background: hsla(0, 0%, 50%, .18); font-size: .8em; font-weight: 600; margin-left: .4em; vertical-align: middle; }
                 .sp-meter { width: 6em; height: .45em; border-radius: 1em; background: hsla(0, 0%, 50%, .25); overflow: hidden; }
                 .sp-meter i { display: block; height: 100%; background: var(--sp-accent); }
+                .sp-review-item { gap: .9em; }
+                .sp-review-item.sp-gone { opacity: 0; transition: opacity .2s; }
+                .sp-rowbtns { display: flex; gap: .4em; flex: none; }
+                .sp-rowbtn { appearance: none; border: 1px solid var(--sp-line); background: transparent; color: inherit; font: inherit; font-weight: 700; width: 2.3em; height: 2.3em; border-radius: 50%; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+                .sp-rowbtn.sp-ok:hover, .sp-rowbtn.sp-ok:focus-visible { background: #2e9e5b; border-color: #2e9e5b; color: #fff; }
+                .sp-rowbtn.sp-no:hover, .sp-rowbtn.sp-no:focus-visible { background: #c0463d; border-color: #c0463d; color: #fff; }
+                .sp-list[data-evidence="hide"] .sp-review-reasons { display: none; }
+                .sp-group { border-top: 1px solid var(--sp-line); }
+                .sp-group:first-child { border-top: 0; }
+                .sp-group-head { display: flex; align-items: center; gap: .9em; padding: .85em 1.1em; background: hsla(0, 0%, 50%, .07); }
+                .sp-group-head input { width: 1.2em; height: 1.2em; flex: none; accent-color: var(--sp-accent); margin: 0; }
+                .sp-group-toggle { appearance: none; border: 0; background: transparent; color: inherit; font: inherit; font-weight: 700; text-align: left; cursor: pointer; padding: 0; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+                .sp-group-toggle .sp-caret { display: inline-block; width: 1.1em; transition: transform .15s; }
+                .sp-group[data-open="true"] .sp-caret { transform: rotate(90deg); }
+                .sp-group[data-open="false"] .sp-group-body { display: none; }
+                .sp-group-body .sp-review-item { padding-left: 2.4em; }
+                .sp-reviewbar { position: sticky; top: .5em; z-index: 6; display: flex; align-items: center; flex-wrap: wrap; gap: .7em; margin: .9em 0; padding: .6em 1em; border-radius: 12px; border: 1px solid var(--sp-line); background: hsla(var(--background-hue, 0), var(--background-saturation, 0%), var(--background-lightness, 100%), .96); box-shadow: 0 4px 16px rgba(0, 0, 0, .18); min-height: 2.6em; }
+                .sp-reviewbar[data-selected="0"] .sp-when-selected { display: none; }
+                .sp-reviewbar:not([data-selected="0"]) .sp-when-idle { display: none; }
+                .sp-reviewbar:not([data-selected="0"]) { border-color: var(--sp-accent); }
+                .sp-reviewbar .sp-check { display: inline-flex; align-items: center; gap: .55em; font-weight: 600; cursor: pointer; }
+                .sp-reviewbar .sp-check input { width: 1.2em; height: 1.2em; accent-color: var(--sp-accent); margin: 0; }
+                .sp-pick { display: inline-flex; align-items: center; gap: .6em; flex-wrap: wrap; }
+                .sp-pick .sp-input { width: auto; min-width: 8em; }
+                .sp-pick .sp-sub { margin: 0; white-space: nowrap; }
+                .sp-pager { display: flex; align-items: center; gap: .6em; margin: .6em 0; }
+                .sp-undo { position: sticky; bottom: 5.4em; z-index: 6; display: flex; align-items: center; gap: 1em; justify-content: space-between; margin-top: 1em; padding: .7em 1em; border-radius: 12px; background: #2b2b2b; color: #fff; box-shadow: 0 6px 24px rgba(0, 0, 0, .35); }
+                .sp-undo[hidden] { display: none; }
+                .sp-undo .sp-btn { color: inherit; border-color: rgba(255, 255, 255, .5); }
                 .sp-empty { text-align: center; padding: 2.5em 1em; opacity: .75; }
                 .sp-empty .sp-emoji { display: block; margin: 0 auto .3em; width: auto; font-size: 2.4em; }
                 .sp-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: .8em; margin-top: 1em; }
@@ -262,24 +291,53 @@
             </section>
 
             <section class="sp-panel" data-panel="review" hidden>
-                <p class="sp-panel-intro">Titles the plugin is not sure about. Approve a title to give it its holiday tag, or reject it so it is never suggested again. Tags change on the next scan.</p>
+                <p class="sp-panel-intro">Titles the plugin is not sure about. Use the tick on a row to approve it (it gets its holiday tag) or the cross to reject it (it is never suggested again). To do many at once, tick them and use the buttons that appear at the top. Episodes of one series are grouped. Tags change on the next scan.</p>
                 <div class="sp-toolbar">
                     <div class="sp-seg" id="spReviewStatus" data-value="Pending"></div>
                     <div class="sp-field">
                         <label class="sp-label" for="spReviewHoliday">Holiday</label>
                         <select class="sp-input" id="spReviewHoliday"></select>
                     </div>
+                    <span class="sp-grow"></span>
+                    <button type="button" class="sp-btn" id="spReviewGroups" hidden>Open all series</button>
+                    <button type="button" class="sp-btn" id="spReviewDetails" aria-pressed="true">Hide evidence</button>
                 </div>
-                <div class="sp-list" id="spReviewList"></div>
-                <div class="sp-bulk">
-                    <label><input type="checkbox" id="spReviewAll" /><span>Select everything on this page</span></label>
-                    <span class="sp-grow sp-sub" id="spReviewInfo"></span>
-                    <button type="button" class="sp-btn" id="spReviewPrev">Previous</button>
-                    <button type="button" class="sp-btn" id="spReviewNext">Next</button>
-                    <button type="button" class="sp-btn" id="spReviewReject">Reject selected</button>
-                    <button type="button" class="sp-btn sp-primary" id="spReviewApprove">Approve selected</button>
+                <div class="sp-reviewbar" id="spReviewBar" data-selected="0">
+                    <label class="sp-check"><input type="checkbox" id="spReviewAll" /><span id="spReviewBarText">Select this page</span></label>
+                    <span class="sp-grow"></span>
+                    <span class="sp-when-idle sp-pick">
+                        <label class="sp-sub" for="spReviewMin">Or pick the ones that are at least</label>
+                        <select class="sp-input" id="spReviewMin">
+                            <option value="0.8">80% sure</option>
+                            <option value="0.7">70% sure</option>
+                            <option value="0.6" selected>60% sure</option>
+                            <option value="0.5">50% sure</option>
+                            <option value="0.4">40% sure</option>
+                        </select>
+                        <button type="button" class="sp-btn" id="spReviewPick">Select them</button>
+                    </span>
+                    <span class="sp-when-selected sp-pick">
+                        <button type="button" class="sp-btn" id="spReviewSelectAll" hidden>Select all</button>
+                        <button type="button" class="sp-btn" id="spReviewClear">Clear</button>
+                        <button type="button" class="sp-btn" id="spReviewReject">Reject selected</button>
+                        <button type="button" class="sp-btn sp-primary" id="spReviewApprove">Approve selected</button>
+                    </span>
                 </div>
-            </section>
+                <div class="sp-pager">
+                    <span class="sp-grow sp-sub spInfo" id="spReviewInfo"></span>
+                    <button type="button" class="sp-btn spPrev" id="spReviewPrev">Previous</button>
+                    <button type="button" class="sp-btn spNext" id="spReviewNext">Next</button>
+                </div>
+                <div class="sp-list" id="spReviewList" data-evidence="show"></div>
+                <div class="sp-pager">
+                    <span class="sp-grow sp-sub spInfo"></span>
+                    <button type="button" class="sp-btn spPrev">Previous</button>
+                    <button type="button" class="sp-btn spNext">Next</button>
+                </div>
+                <div class="sp-undo" id="spReviewUndo" hidden role="status">
+                    <span id="spReviewUndoText"></span>
+                    <button type="button" class="sp-btn" id="spReviewUndoBtn">Undo</button>
+                </div>            </section>
 
             <div class="sp-savebar">
                 <div class="sp-grow"><span class="sp-dirty" id="spDirty" data-dirty="false">All changes saved</span></div>

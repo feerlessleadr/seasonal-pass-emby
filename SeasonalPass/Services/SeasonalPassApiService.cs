@@ -42,6 +42,9 @@ namespace SeasonalPass.Services
         public string[] Items { get; set; } = Array.Empty<string>();
 
         public bool Approve { get; set; }
+
+        /// <summary>True takes the decisions back (entries return to Pending); Approve is then ignored.</summary>
+        public bool Reset { get; set; }
     }
 
     public class SeasonalPassApiService : IService
@@ -113,7 +116,8 @@ namespace SeasonalPass.Services
                 }
             }
 
-            return new Dictionary<string, object> { ["Updated"] = Host.Tagger.Decide(parsed, request.Approve) };
+            var updated = request.Reset ? Host.Tagger.Undecide(parsed) : Host.Tagger.Decide(parsed, request.Approve);
+            return new Dictionary<string, object> { ["Updated"] = updated };
         }
     }
 }

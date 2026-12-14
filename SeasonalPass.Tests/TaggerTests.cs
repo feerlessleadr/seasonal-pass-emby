@@ -104,6 +104,18 @@ namespace SeasonalPass.Tests
         }
 
         [Fact]
+        public void ResetPutsADecidedEntryBackToPending()
+        {
+            var q = new ReviewQueue(_dir);
+            q.Upsert(new ReviewEntry { ItemId = 1, Holiday = "christmas", Name = "A", Score = 0.4 });
+            q.Decide(1, "christmas", false);
+            Assert.Equal(ReviewStatus.Rejected, q.Find(1, "christmas")!.Status);
+            Assert.True(q.Reset(1, "christmas"));
+            Assert.Equal(ReviewStatus.Pending, q.Find(1, "christmas")!.Status);
+            Assert.False(q.Reset(9, "christmas"));
+        }
+
+        [Fact]
         public void QueueSurvivesRestartAndListsByScore()
         {
             var q = new ReviewQueue(_dir);

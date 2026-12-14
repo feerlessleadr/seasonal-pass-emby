@@ -57,6 +57,8 @@ var QUEUE = [
   { ItemId: 101, Holiday: 'christmas', Type: 'Episode', Name: 'The Party', SeriesName: 'Some <b>Show</b>', Score: 0.35, Reasons: ['overview: related term'] },
   { ItemId: 102, Holiday: 'halloween', Type: 'Movie', Name: 'Ghost', Score: 0.6, Reasons: ['title: related term'] },
   { ItemId: 103, Holiday: 'christmas', Type: 'Movie', Name: 'Santa Buddies', Score: 0.6, Reasons: ['title: related term'] }];
+[1, 2, 3, 4, 5, 6].forEach(function (n) { QUEUE.push({ ItemId: 200 + n, Holiday: 'christmas', Type: 'Episode', Name: 'Carol ep ' + n, SeriesName: 'Carol Show', Score: 1 - n * 0.05, Reasons: ['title: christmas'] }); });
+for (var f = 1; f <= 30; f++) { QUEUE.push({ ItemId: 300 + f, Holiday: 'thanksgiving', Type: 'Movie', Name: 'Filler ' + (f < 10 ? '0' : '') + f, Score: 0.3, Reasons: ['overview: related term'] }); }
 var saved = null, posts = [], urls = [], toasts = [];
 window.ApiClient = {
   getUrl: function (name, params) { return name + (params ? '?' + Object.keys(params).map(function (k) { return k + '=' + params[k]; }).join('&') : ''); },
@@ -85,7 +87,7 @@ window.ApiClient = {
       var skip = parseInt((/Skip=(\d+)/.exec(url) || [0, 0])[1], 10);
       var hol = (/Holiday=(\w+)/.exec(url) || [0, ''])[1];
       var list = QUEUE.filter(function (e) { return !hol || e.Holiday === hol; });
-      return Promise.resolve({ Total: list.length, Items: list.slice(skip, skip + 50) });
+      return Promise.resolve({ Total: list.length, Items: list.slice(skip, skip + Math.min(4, parseInt((/Take=(\d+)/.exec(url) || [0, 50])[1], 10))) });
     }
     return Promise.resolve({});
   },
@@ -102,6 +104,8 @@ window.define = function (deps, factory) {
   var click = function (s) { q(s).click(); };
   var wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
   var text = function (s) { return q(s).textContent; };
+  var list = function () { return text('#spReviewList'); };
+  var shown = function (s) { return getComputedStyle(q(s)).display !== 'none'; };
   var chipsOf = function (card) { return Array.prototype.map.call(card.querySelectorAll('.spUserShow'), function (x) { return x.parentNode.textContent + ':' + (x.checked ? 'in' : 'out'); }).join('|'); };
   page.onResume({});
 
@@ -179,37 +183,85 @@ window.define = function (deps, factory) {
     qa('.spLib')[2].click();
 
     // ---- review ----
-    check('review entries listed', qa('.spReviewPick').length === 3, qa('.spReviewPick').length);
-    check('review entry text escaped and informative', /The Party/.test(text('#spReviewList')) && /episode/.test(text('#spReviewList')) && /Some <b>Show<\/b>/.test(text('#spReviewList')) && /35% sure/.test(text('#spReviewList')) && /overview: related term/.test(text('#spReviewList')) && !q('#spReviewList b'), text('#spReviewList'));
-    check('review info line', text('#spReviewInfo') === 'Showing 1 to 3 of 3.', text('#spReviewInfo'));
-    check('previous disabled on first page', q('#spReviewPrev').disabled === true, '');
+    check('every request is followed until the whole list is loaded', qa('.spReviewPick').length === 30 && /Page 1 of 2/.test(text('#spReviewInfo')) && /39 titles/.test(text('#spReviewInfo')), text('#spReviewInfo') + ' / ' + qa('.spReviewPick').length);
+    check('review text escaped and informative', /The Party/.test(list()) && /episode/.test(list()) && /Some <b>Show<\/b>/.test(list()) && /35% sure/.test(list()) && /Why: overview: related term/.test(list()) && !q('#spReviewList b'), list().slice(0, 300));
+    check('previous disabled on first page, next enabled (top and bottom)', q('#spReviewPrev').disabled === true && qa('.spNext')[1].disabled === false && qa('.spInfo')[1].textContent === text('#spReviewInfo'), '');
     check('holiday filter has all holidays', qa('#spReviewHoliday option').length === 4, qa('#spReviewHoliday option').length);
+    check('every row has its own approve and reject button', qa('.spRowOk').length === 30 && qa('.spRowNo').length === 30 && /Approve The Party/.test(q('.spRowOk').getAttribute('aria-label') + qa('.spRowOk')[0].getAttribute('aria-label') + [].map.call(qa('.spRowOk'), function (b) { return b.getAttribute('aria-label'); }).join()), qa('.spRowOk').length);
+    check('episodes of one series are grouped, closed when there are many', qa('.sp-group').length === 1 && q('.sp-group').getAttribute('data-open') === 'false' && /Carol Show . 6 episodes/.test(q('.sp-group-head').textContent) && /Approve all/.test(q('.sp-group-head').textContent), q('.sp-group-head').textContent);
+    check('group shows the range of confidence', /70-95% sure/.test(q('.sp-group-head').textContent), q('.sp-group-head').textContent);
+    q('.spGroupToggle').click();
+    check('a group opens and closes on its own', q('.sp-group').getAttribute('data-open') === 'true', '');
+    q('.spGroupToggle').click();
+    check('open all series button flips every group', q('#spReviewGroups').hidden === false && q('#spReviewGroups').textContent === 'Open all series', q('#spReviewGroups').textContent);
+    click('#spReviewGroups');
+    check('open all series opens them and the button flips', q('.sp-group').getAttribute('data-open') === 'true' && q('#spReviewGroups').textContent === 'Close all series', q('#spReviewGroups').textContent);
+    click('#spReviewGroups');
+    check('close all series closes them', q('.sp-group').getAttribute('data-open') === 'false', '');
 
-    // approve one
-    qa('.spReviewPick')[0].checked = true; click('#spReviewApprove');
-    return wait(50);
-  }).then(function () {
-    var p = posts[posts.length - 1];
-    check('approve posts the picked title', p && /Review\/Decide/.test(p.url) && p.body.Approve === true && p.body.Items.join() === '101:christmas', JSON.stringify(p));
-    check('approve tells the owner tags follow the next scan', /next scan/.test(toasts[toasts.length - 1] || ''), toasts.join('|'));
+    // evidence toggle keeps the confidence and hides the reasons
+    check('evidence is shown by default', q('#spReviewList').getAttribute('data-evidence') === 'show' && q('#spReviewDetails').textContent === 'Hide evidence', '');
+    click('#spReviewDetails');
+    check('hide evidence collapses the reasons only', q('#spReviewList').getAttribute('data-evidence') === 'hide' && q('#spReviewDetails').textContent === 'Show evidence' && getComputedStyle(q('.sp-review-reasons')).display === 'none' && getComputedStyle(q('.sp-meter')).display !== 'none', q('#spReviewDetails').textContent);
+    click('#spReviewDetails');
+    check('show evidence brings the reasons back', getComputedStyle(q('.sp-review-reasons')).display !== 'none' && q('#spReviewDetails').getAttribute('aria-pressed') === 'true', '');
+
+    // picking
+    check('the top bar starts idle with no action buttons showing', q('#spReviewBar').getAttribute('data-selected') === '0' && !shown('.sp-when-selected') && shown('.sp-when-idle'), '');
+    q('#spReviewMin').value = '0.99'; click('#spReviewPick');
+    check('picking by sureness says so when nothing qualifies', /Nothing is that sure/.test(toasts[toasts.length - 1]) && q('#spReviewBar').getAttribute('data-selected') === '0', toasts[toasts.length - 1]);
+    q('#spReviewMin').value = '0.6'; click('#spReviewPick');
+    check('picking by sureness selects every title at or over the line, on any page', q('#spReviewBar').getAttribute('data-selected') === '8' && text('#spReviewBarText') === '8 titles selected', text('#spReviewBarText'));
+    check('the action buttons appear in the top bar once something is picked', shown('.sp-when-selected') && !shown('.sp-when-idle') && q('.sp-group .spGroupPick').checked === true, '');
+    click('#spReviewClear');
+    check('clear empties the selection', q('#spReviewBar').getAttribute('data-selected') === '0' && qa('.spReviewPick:checked').length === 0, '');
     q('#spReviewAll').checked = true; q('#spReviewAll').dispatchEvent(new Event('change'));
-    check('select all ticks every title', qa('.spReviewPick:checked').length === 3, qa('.spReviewPick:checked').length);
-    click('#spReviewReject');
+    check('select this page picks every title on the page', q('#spReviewBar').getAttribute('data-selected') === '30' && qa('.spReviewPick:checked').length === 30, q('#spReviewBar').getAttribute('data-selected'));
+    check('select all offers every title across pages', q('#spReviewSelectAll').hidden === false && q('#spReviewSelectAll').textContent === 'Select all 39', q('#spReviewSelectAll').textContent);
+    click('#spReviewSelectAll');
+    check('select all picks all 39 and the offer goes away', q('#spReviewBar').getAttribute('data-selected') === '39' && q('#spReviewSelectAll').hidden === true, q('#spReviewBar').getAttribute('data-selected'));
+    q('.sp-group .spGroupPick').checked = false; q('.sp-group .spGroupPick').dispatchEvent(new Event('change', { bubbles: true }));
+    check('a group box clears just its own episodes', q('#spReviewBar').getAttribute('data-selected') === '33', q('#spReviewBar').getAttribute('data-selected'));
+    click('#spReviewClear');
+
+    // one-click row decision, with undo
+    var rowBtn = null; [].forEach.call(qa('.spRowOk'), function (b) { if (b.getAttribute('data-key') === '101:christmas') { rowBtn = b; } });
+    rowBtn.click();
     return wait(50);
   }).then(function () {
     var p = posts[posts.length - 1];
-    check('reject posts all picked', p.body.Approve === false && p.body.Items.length === 3, JSON.stringify(p));
-    var before = posts.length; click('#spReviewApprove');
-    check('approve with nothing picked sends nothing', posts.length === before && /at least one/.test(toasts[toasts.length - 1]), toasts.join('|'));
-    q('#spReviewHoliday').value = 'halloween'; q('#spReviewHoliday').dispatchEvent(new Event('change'));
+    check('the tick on a row approves just that title', p && /Review\/Decide/.test(p.url) && p.body.Approve === true && p.body.Items.join() === '101:christmas', JSON.stringify(p));
+    check('the decided row leaves the list and the count drops', !/The Party/.test(list()) && /38 titles/.test(text('#spReviewInfo')), text('#spReviewInfo'));
+    check('an undo bar tells the owner tags follow the next scan', q('#spReviewUndo').hidden === false && /next scan/.test(text('#spReviewUndoText')), text('#spReviewUndoText'));
+    click('#spReviewUndoBtn');
+    return wait(80);
+  }).then(function () {
+    var p = posts[posts.length - 1];
+    check('undo puts the title back to waiting', p.body.Reset === true && p.body.Items.join() === '101:christmas' && q('#spReviewUndo').hidden === true, JSON.stringify(p));
+    check('the title is back in the list', /The Party/.test(list()) && /39 titles/.test(text('#spReviewInfo')), text('#spReviewInfo'));
+    click('.spGroupNo');
     return wait(50);
+  }).then(function () {
+    var p = posts[posts.length - 1];
+    check('reject all on a series rejects all six episodes', p.body.Approve === false && p.body.Items.length === 6 && p.body.Items[0] === '201:christmas' && qa('.sp-group').length === 0, JSON.stringify(p));
+    q('.spReviewPick').checked = true; q('.spReviewPick').dispatchEvent(new Event('change', { bubbles: true }));
+    check('ticking one row shows the bar with one selected', q('#spReviewBar').getAttribute('data-selected') === '1' && text('#spReviewBarText') === '1 title selected', text('#spReviewBarText'));
+    click('#spReviewApprove');
+    return wait(50);
+  }).then(function () {
+    var p = posts[posts.length - 1];
+    check('approve selected sends the ticked title', p.body.Approve === true && p.body.Items.length === 1 && q('#spReviewBar').getAttribute('data-selected') === '0', JSON.stringify(p));
+    click('.spNext');
+    check('next shows the second page', /Page 2 of 2/.test(text('#spReviewInfo')) && qa('.spReviewPick').length > 0 && q('#spReviewPrev').disabled === false, text('#spReviewInfo'));
+    q('#spReviewHoliday').value = 'halloween'; q('#spReviewHoliday').dispatchEvent(new Event('change'));
+    return wait(80);
   }).then(function () {
     check('holiday filter asks the server and shows one title', /Holiday=halloween/.test(urls[urls.length - 1]) && qa('.spReviewPick').length === 1, urls[urls.length - 1]);
+    check('a short list has no paging', q('#spReviewNext').disabled === true && q('#spReviewPrev').disabled === true, '');
     q('#spReviewStatus button[data-value="Rejected"]').click();
     return wait(50);
   }).then(function () {
     check('status filter asks the server', /Status=Rejected/.test(urls[urls.length - 1]) && q('#spReviewStatus').getAttribute('data-value') === 'Rejected', urls[urls.length - 1]);
-
     // ---- settings round trip ----
     q('#spDryRun').click();
     check('turning dry run off turns the banner to live', q('#spBanner').getAttribute('data-mode') === 'live' && /Live/.test(text('#spBannerTitle')), text('#spBannerTitle'));

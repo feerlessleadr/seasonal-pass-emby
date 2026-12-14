@@ -211,6 +211,22 @@ namespace SeasonalPass.Core
             }
         }
 
+        /// <summary>Puts an entry back to Pending (the Undo for a decision).</summary>
+        public bool Reset(long itemId, string holiday)
+        {
+            lock (_lock)
+            {
+                var e = _entries.FirstOrDefault(x => x.ItemId == itemId && x.Holiday == holiday);
+                if (e == null)
+                {
+                    return false;
+                }
+
+                e.Status = ReviewStatus.Pending;
+                return true;
+            }
+        }
+
         public List<ReviewEntry> List(ReviewStatus? status, string? holiday = null)
         {
             lock (_lock)

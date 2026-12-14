@@ -358,5 +358,13 @@ namespace SeasonalPass.Services
             _queue.Save();
             return n;
         }
+
+        /// <summary>Takes decisions back: the entries return to the waiting list.</summary>
+        public int Undecide(IEnumerable<(long ItemId, string Holiday)> items)
+        {
+            var n = items.Count(i => _queue.Reset(i.ItemId, i.Holiday));
+            _queue.Save();
+            return n;
+        }
     }
 }
