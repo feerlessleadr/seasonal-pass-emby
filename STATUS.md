@@ -1,6 +1,6 @@
 # STATUS: Seasonal Pass (seasonal-pass-emby)
 
-Last updated: 2026-12-14. Version 0.5.5 released (v0.5.5.0). 0.5.6 built and tested, NOT committed or released: leftover waiting entries are called out in the holiday block, each-holiday-is-separate note, Move preselects the best-fit holiday.
+Last updated: 2026-12-14. Version 0.5.6 released (v0.5.6.0; DLL 195,584 bytes, SHA-256 70b78246...f9ae matches, attestation verified; the released DLL itself was not run). Leftover waiting entries are called out in the holiday block; Move preselects the best-fit holiday.
 
 ## What this is
 An Emby plugin: classifies holiday movies/series/episodes, tags them, and shows a home-screen row per holiday only during its date window.
