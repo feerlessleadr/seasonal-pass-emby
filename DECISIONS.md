@@ -1,0 +1,107 @@
+# DECISIONS: Seasonal Pass (formerly "Holiday Rows" working name)
+
+Append-only, newest at the bottom. Format: Context, Options considered, Decision, Rationale, Impact.
+
+### 2026-12-14, Build a new standalone plugin (registered; not yet started)
+- **Context:** The owner wants a home row that switches on and off by time of year for holiday movies and TV episodes. Research found no existing plugin that gets holiday episodes from a trustworthy source. Home Screen Companion tags episodes only through substring text rules; Ultimate Collections, EmbyCollections and the MDBList script handle movies and series only; SmartLists has no home-row or tag-writing feature. Details: `C:\dev\_docs\RESEARCH-seasonal-home-row.md`.
+- **Options considered:** Home Screen Companion alone; stock 4.10 rows plus manual tagging; SmartLists playlists plus a stock row; extend SmartLists with "show on home screen"; a new plugin; an external script; a tagger-only plugin feeding Home Screen Companion's schedule.
+- **Decision:** New plugin `HolidayRows` (working name), separate from SmartLists and Tag Team, with a classifier, a tagger and a row switcher. Tags are permanent and only the home row is switched by date. Rows are `items` sections filtered by tag, added and removed through `IUserManager`'s home-section methods. Two rows per holiday by default (movies, episodes).
+- **Rationale:** One job per plugin (workspace principle). Permanent tags avoid rewriting thousands of items twice a year and are useful on their own. The row switcher is small, so a third-party dependency is not needed unless the Phase 0 spike says otherwise.
+- **Impact:** New project folder `C:\dev\holiday-rows-emby`; WORKSPACE.md table, diagram and connections 20 to 22. Tag Team (planned) overlaps on tagging: keep tag prefixes distinct. Embidextrous gets a tab only in Phase 3.
+
+### 2026-12-14, Phase 0 spike comes before any plugin code
+- **Context:** The design depends on two things that are not verified: that episodes render as cards in the owner's apps from an `items` row, and that plugin code can call the home-section methods.
+- **Decision:** Run a spike on a throw-away user on the test server first (see `STATUS.md`). Go or no-go is recorded here afterwards.
+- **Impact:** If episode rows do not render in a needed app, no plugin can fix that and the plan changes (for example playlists per user).
+
+### 2026-12-14, Name locked: Seasonal Pass (replaces the working name Holiday Rows)
+- **Context:** The owner did not like "Holiday Rows". Candidates were Season Pass, Red Letter Day, Marquee and others; the owner proposed "Seasonal Pass".
+- **Options considered:** Season Pass (can read as a TV subscription), Red Letter Day (long DLL name), Marquee, Date Night, Seasonal Shelf, Calendar Club, Holiday Hall.
+- **Decision:** Product Seasonal Pass, short name `SeasonalPass`: DLL `SeasonalPass.dll`, namespace `SeasonalPass`, routes `/emby/SeasonalPass/...`, key header `X-SeasonalPass-Api-Key` (if ever needed), settings file `SeasonalPass.xml`, data files `SeasonalPass.*.json`, repo `feerlessleadr/seasonal-pass-emby`, folder `C:\dev\seasonal-pass-emby`. GUID generated at scaffold time.
+- **Rationale:** Sibling of Hall Pass; "seasonal" covers Halloween and Thanksgiving, not just Christmas. A GitHub search on 2026-12-14 found no clash in the Emby, Jellyfin or Plex space (the Emby forum and plugin catalog were not searched directly).
+- **Impact:** Entries above that say Holiday Rows / `HolidayRows` / `holiday-rows-emby` refer to this project under its old name; history is not rewritten. WORKSPACE.md and the project CLAUDE.md and STATUS.md use the new name. Nothing was committed or published under the old name.
+
+### 2026-12-14, Phase 0 spike results: GO, and build against the server DLLs (not the NuGet package)
+- **Context:** The design depended on episodes rendering in a tag row and on plugin code being able to manage home sections.
+- **What was tested (shared test server, port 8096, throw-away user `spike_tester`, throw-away tag `spike-xmas` on 2 movies and 3 episodes; all removed afterwards):** (1) `POST /Users/{id}/HomeSections` with `SectionType: items`, `ItemTypes: [Movie, Episode]` (and a second row with empty `ItemTypes`), `Query.TagIds: [<tag item id>]`; `GET /Users/{id}/Sections/{sectionId}/Items` returned all 5 items, the 3 episodes as `Episode` items. (2) The Emby web client showed both rows on the home page with movie and episode cards. (3) A row with an unused tag, and a row with a nonexistent tag id, returned 0 items. (4) A throw-away plugin built against the server `system` DLLs called `GetHomeSections`, `AddHomeSection` and `DeleteHomeSections` through an injected `IUserManager`: add, read back and delete all worked.
+- **Finding that changes the plan:** the NuGet package `MediaBrowser.Server.Core` 4.9.1.90 used by the Hall Pass template does not contain those methods or `ContentSection`; NuGet only has 4.11 betas. 
+- **Decision:** GO. Build our own row switcher (no dependency on Home Screen Companion). Compile against the server `system` folder (`EmbySystemDir`, net8.0), as SmartLists does, minimum server 4.10.0.4. Hall Pass remains the template for structure, not for the target framework or package reference.
+- **Rationale:** The server and plugin API both do what the design needs; the risk left is per-app rendering, which no plugin can change.
+- **Impact:** CLAUDE.md and the WORKSPACE.md row now say net8.0 against server DLLs. Test server note: it updated itself to 4.10.3.0 during the session. Quirks found: the first save migrates a user's legacy sections into saved ones; item JSON drops empty `Tags` so use Add-Member when scripting in PowerShell 5.1; item tags need `Fields=Tags` to be returned; `POST /Items/{id}` with `Tags` and `TagItems` writes tags.
+- **Not verified:** any app other than the web client; artwork; Spotlight; tag item lifetime.
+
+
+### 2026-12-14, Android phone app renders all three home-section types
+- **Context**: physical devices could not reach the work PC, so the Android phone app was run in an emulator.
+- **Options considered**: physical devices (blocked by work network policy), emulator, skip device test.
+- **Decision**: treat Android phone support for tag-filtered items rows (movies + episodes), Spotlight rows and single-playlist rows as verified; Android TV and iOS stay unverified and the design keeps a row-type fallback.
+- **Rationale**: all three rows rendered with correct items in Emby Android 3.5.82 against server 4.10.3.0.
+- **Impact**: no change to the design. Android TV test needs a TV system image plus the TV APK (owner approval); iOS needs another tester or a forum question.
+
+
+### 2026-12-14, Android TV app renders all three home-section types
+- **Context**: follow-up to the phone result, owner asked for the TV test.
+- **Options considered**: physical TV (unreachable from work PC), TV emulator.
+- **Decision**: Android TV support for tag-filtered items rows, Spotlight and single-playlist rows is verified in the emulator. Only iOS remains unverified.
+- **Rationale**: all three rendered correctly in Emby for Android TV against server 4.10.3.0.
+- **Impact**: none on the design. Owner should still confirm on a real Android TV when convenient.
+
+
+### 2026-12-14, Phase 1 scope set by owner answers
+- **Context**: open questions from the spike were answered.
+- **Options considered**: all users vs a list; one vs two rows; more holidays at launch.
+- **Decision**: per-user opt-in list in settings; row layout configurable per holiday (default Movies + Episodes rows); launch holidays Christmas, Halloween/scary, Thanksgiving; TMDb token entered by the owner in settings (Phase 2).
+- **Rationale**: owner preference; a list limits blast radius while testing, configurable layout covers iOS uncertainty.
+- **Impact**: Phase 1 needs a user picker and a per-holiday layout option in the config page; token is stored only in the plugin's server-side config, never in the repo.
+
+
+### 2026-12-14, Phase 1 scaffold design choices
+- **Context**: first code for Seasonal Pass.
+- **Options considered**: track our sections by a name marker vs. a journal of section ids; store state in the plugin XML vs. a separate JSON file; unit-test through the server DLLs vs. compile only the Emby-free logic into the test project.
+- **Decision**: journal of section ids per user (`SeasonalPass.journal.json` under the server data folder) so hand-made sections are never touched; a deselected user's rows are removed on the next run; the planner and date logic live in `Core` with no Emby references and the test project compiles only those files; the scheduled task reads services from a static host created by an `IServerEntryPoint` (Emby cannot inject services into tasks); tag lookup lists `Tag` items and matches `<prefix><holiday key>`; a holiday with no tagged item gets no row.
+- **Rationale**: safety (never delete what we did not create), testability, and it matches how SmartLists works.
+- **Impact**: the journal file location and the `holiday-<key>` tag naming are now part of the contract; the Classifier phase must write exactly those tags.
+
+
+### 2026-12-14, Classifier and tag writer design
+- **Context**: episodes have no keyword source anywhere, so text is the only signal for them (see the research note).
+- **Options considered**: a fixed keyword list with a yes/no; weighted evidence with thresholds and a review queue; tagging whole series.
+- **Decision**: weighted evidence combined as independent probabilities, tag at 0.70 and above, review from 0.35; items only, not series; a ledger of our own tags and a persisted review queue so owner decisions survive rescans; Horror genre alone tags a movie as Halloween; dry run plans and queues but writes no tags.
+- **Rationale**: one strong title term should tag, several vague hints should ask, and a manual tag or an owner decision must never be overridden by a rescan. Whole series tagging would put every episode of a Christmas-named show in the row.
+- **Impact**: the tag names `<prefix><key>`, `SeasonalPass.tags.json`, `SeasonalPass.review.json` and the `/SeasonalPass/...` routes are now part of the contract. Thresholds are constants for now; TMDb keywords (Phase 2) will add evidence for movies and series and must go through the same classifier.
+
+
+### 2026-12-14, Library scope and family-friendly filtering
+- **Context**: owner does not want kids to be suggested titles outside their libraries, nor gory R-rated movies on the shared main TV, but wants it as a setting, not a hard exclusion.
+- **Options considered**: (1) filter by rating inside the home row (Emby sections have no rating field, so impossible); (2) one tag plus per-user hiding only; (3) a second "-family" tag decided at scan time; (4) rely only on Emby's parental limits.
+- **Decision**: option 3 plus Emby's own access rules. The scan writes `<prefix><key>-family` for titles at or under a configurable rating (Emby's rating levels, series rating inherited by episodes, unrated off by default, Horror excluded by default); each user is Everything or Family friendly only, and can have libraries hidden from their rows; the scan itself can be limited to chosen libraries. A user's row is only added when it has something that user can see.
+- **Rationale**: rows are evaluated as the user, so Emby already hides what their account cannot access; the missing piece was a content-level choice per screen, which a second tag gives without any server change. Scan-time tags keep rows cheap.
+- **Impact**: config `UserIds` replaced by `Users` (unreleased, no migration); rows now carry the family flag and a hash of hidden libraries in their journal variant so a settings change replaces them; tag contract adds `<prefix><key>-family`; plugin version 0.2.0 (page changed).
+
+
+### 2026-12-14, Review queue UI and a mock-data page test
+- **Context**: owner chose to build the review queue page next; the settings page had never been exercised beyond "parses".
+- **Options considered**: parse-only check (what Hall Pass has); a full browser test against a live Emby login (needs the owner's password, which must not be typed by a tool); a headless render against a mock Emby client.
+- **Decision**: add the queue to the settings page with server-side paging (50 per page, `{Total, Items}`), and add `tools/Test-PageRender.ps1`, a headless render test with mock data that also checks the payloads the page would send.
+- **Rationale**: catches script errors, missing markup, unescaped names and wrong payloads without credentials. It cannot replace one real dashboard visit.
+- **Impact**: `GET /SeasonalPass/Review` response shape changed (unreleased); version 0.3.0 because the page changed.
+
+### 2026-12-14, NFO writes and the first-run runbook
+- **Context**: tagging an item makes Emby save its metadata; if the library has local metadata saving on, that writes a .nfo next to the media file (verified on the test server, then cleaned up exactly).
+- **Options considered**: ignore it; block tagging in such libraries; warn and document.
+- **Decision**: warn on the settings page next to each affected library and add docs/FIRST-RUN.md (dry run first, read samples, decide, then go live, with an undo section). The plugin does not block anything.
+- **Rationale**: whether sidecar files are acceptable is the owner's call per library; the plugin cannot know. Dry run is already the default.
+- **Impact**: page text, docs only.
+
+### 2026-12-14, TMDb keyword phase design
+- **Context**: Emby does not import TMDb keywords as tags, and TMDb has no episode keywords.
+- **Options considered**: broad keyword families (christmas eve, santa claus, ...); strict exact names only; skip TMDb.
+- **Decision**: strict exact names only (christmas, halloween, thanksgiving), movies only, +0.8 evidence combined with the other evidence, 30-day cache file, off by default, token in plugin settings only (blank field keeps it, never echoed to the page), dry run also queries TMDb, auth failure stops TMDb for the scan with a warning.
+- **Rationale**: broad keywords tag too much (a Santa cameo is not a Christmas movie); strict is safe and the review queue catches the middle. Names are not yet checked against the live API.
+- **Impact**: config fields UseTmdb, TmdbToken; new cache file SeasonalPass.tmdb.json; version 0.4.0.
+### 2026-12-14, Real dashboard visit: two page bugs and a mock fix
+- **Context**: first look at the settings page in a real Emby 4.10 dashboard (owner signed in; the assistant never types passwords).
+- **Options considered**: trust the mock; test in the real dashboard.
+- **Decision**: fix what the visit found and make the mock return Emby's real shapes. The page accepts the library list either as a plain array or as {Items}, and drops collections and playlists from the library lists. Versions 0.4.1 to 0.4.3.
+- **Rationale**: the mock returned plain arrays, so every check passed while the real page showed empty libraries, users and holidays with only a toast. The mock now includes the object shape and the extra virtual folders so those checks can fail.
+- **Impact**: SeasonalPass.js, 	ools/Test-PageRender.ps1. Lesson: when debugging in the browser pane, do not monkeypatch the page's globals in the tab being tested; open a fresh tab.

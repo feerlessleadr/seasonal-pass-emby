@@ -1,0 +1,86 @@
+﻿<div is="emby-scroller" class="view flex flex-direction-column scrollFrameY flex-grow" data-horizontal="false" data-forcescrollbar="true" data-centerfocus="true" data-bindheader="true" data-controller="__plugin/SeasonalPassjs" data-title="Seasonal Pass">
+    <div class="scrollSlider flex-grow flex-direction-column padded-left padded-left-page padded-right padded-top-page padded-bottom-page">
+        <div class="content-primary">
+            <h1>Seasonal Pass</h1>
+            <p>Finds holiday movies and episodes, tags them, and shows them as home-screen rows only during their season.</p>
+
+            <div class="checkboxContainer checkboxContainer-withDescription">
+                <label><input is="emby-checkbox" type="checkbox" id="spDryRun" /><span>Dry run</span></label>
+                <div class="fieldDescription checkboxFieldDescription">While this is on, scans and row changes are only planned and logged. Nothing is tagged and no row is added.</div>
+            </div>
+
+            <h3>Libraries to scan</h3>
+            <div class="fieldDescription">Only titles in the checked libraries are looked at and tagged. Check none to scan every library. A library that saves metadata next to its media will get a .nfo file written or updated for every title that is tagged.</div>
+            <div id="spLibraries"></div>
+
+            <h3>Family friendly</h3>
+            <div class="fieldDescription">Titles at or under this rating also get a "-family" tag. Users set to "Family friendly only" see only those.</div>
+            <div class="selectContainer">
+                <select is="emby-select" id="spFamilyRating" label="Highest rating that counts as family friendly"></select>
+            </div>
+            <div class="checkboxContainer checkboxContainer-withDescription">
+                <label><input is="emby-checkbox" type="checkbox" id="spUnrated" /><span>Count titles with no rating as family friendly</span></label>
+                <div class="fieldDescription checkboxFieldDescription">Off is safer: an unrated title is kept out of family rows.</div>
+            </div>
+            <div class="checkboxContainer checkboxContainer-withDescription">
+                <label><input is="emby-checkbox" type="checkbox" id="spHorror" /><span>Keep Horror-genre titles out of family rows</span></label>
+                <div class="fieldDescription checkboxFieldDescription">Even when the rating is low enough.</div>
+            </div>
+
+            <h3>TMDb keywords (optional)</h3>
+            <div class="fieldDescription">For movies, The Movie Database can say whether a film is a Christmas, Halloween or Thanksgiving film. Episodes are not covered (TMDb has no episode keywords). Only the movie's public TMDb number is sent to TMDb. Dry runs also ask TMDb, because that is only reading.</div>
+            <div class="checkboxContainer">
+                <label><input is="emby-checkbox" type="checkbox" id="spUseTmdb" /><span>Use TMDb keywords</span></label>
+            </div>
+            <div class="inputContainer">
+                <input is="emby-input" type="password" id="spTmdbToken" label="TMDb read access token" autocomplete="off" />
+                <div class="fieldDescription" id="spTmdbSaved"></div>
+            </div>
+            <div class="checkboxContainer">
+                <label><input is="emby-checkbox" type="checkbox" id="spTmdbClear" /><span>Remove the saved token</span></label>
+            </div>
+
+            <h3>Users</h3>
+            <div class="fieldDescription">Check a user to give them seasonal rows. Emby still hides anything their account cannot access; "Hide libraries" removes more from their rows.</div>
+            <div id="spUsers"></div>
+
+            <h3>Holidays</h3>
+            <div id="spHolidays"></div>
+
+            <div class="inputContainer">
+                <input is="emby-input" type="text" id="spTagPrefix" label="Tag prefix" />
+                <div class="fieldDescription">A tag is this prefix plus the holiday, for example holiday-christmas.</div>
+            </div>
+
+            <button is="emby-button" type="button" class="raised button-submit" id="spSave"><span>Save</span></button>
+            <button is="emby-button" type="button" class="raised" id="spScan"><span>Save and scan now</span></button>
+
+            <h3>Last scan</h3>
+            <div id="spScanStatus" class="fieldDescription">No scan yet.</div>
+            <pre id="spScanSamples" style="white-space: pre-wrap;"></pre>
+
+            <h3>Review queue</h3>
+            <div class="fieldDescription">Titles the plugin is not sure about. Approve to give a title its holiday tag, or reject so it is never suggested again. Tags change on the next scan.</div>
+            <div class="selectContainer">
+                <select is="emby-select" id="spReviewStatus" label="Show">
+                    <option value="Pending">Waiting for review</option>
+                    <option value="Approved">Approved</option>
+                    <option value="Rejected">Rejected</option>
+                </select>
+            </div>
+            <div class="selectContainer">
+                <select is="emby-select" id="spReviewHoliday" label="Holiday"></select>
+            </div>
+            <div class="checkboxContainer">
+                <label><input is="emby-checkbox" type="checkbox" id="spReviewAll" /><span>Select everything on this page</span></label>
+            </div>
+            <div id="spReviewList"></div>
+            <div id="spReviewInfo" class="fieldDescription"></div>
+            <button is="emby-button" type="button" class="raised" id="spReviewPrev"><span>Previous</span></button>
+            <button is="emby-button" type="button" class="raised" id="spReviewNext"><span>Next</span></button>
+            <button is="emby-button" type="button" class="raised button-submit" id="spReviewApprove"><span>Approve selected</span></button>
+            <button is="emby-button" type="button" class="raised" id="spReviewReject"><span>Reject selected</span></button>
+        </div>
+    </div>
+</div>
+

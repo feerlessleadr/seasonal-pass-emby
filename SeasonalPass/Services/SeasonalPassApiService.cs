@@ -1,0 +1,104 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using MediaBrowser.Controller.Net;
+using MediaBrowser.Model.Services;
+using SeasonalPass.Core;
+using SeasonalPass.Host;
+
+namespace SeasonalPass.Services
+{
+    [Authenticated(Roles = "Admin")]
+    [Route("/SeasonalPass/Status", "GET", Summary = "Last scan, review counts and active settings.")]
+    public class StatusRequest : IReturn<object>
+    {
+    }
+
+    [Authenticated(Roles = "Admin")]
+    [Route("/SeasonalPass/Scan", "POST", Summary = "Starts a scan in the background (a dry run unless dry run is off in the settings).")]
+    public class StartScanRequest : IReturn<object>
+    {
+    }
+
+    [Authenticated(Roles = "Admin")]
+    [Route("/SeasonalPass/Review", "GET", Summary = "The review queue. Status: Pending (default), Approved, Rejected.")]
+    public class ReviewRequest : IReturn<object>
+    {
+        public string? Status { get; set; }
+
+        public string? Holiday { get; set; }
+
+        public int Skip { get; set; }
+
+        public int Take { get; set; } = 50;
+    }
+
+    [Authenticated(Roles = "Admin")]
+    [Route("/SeasonalPass/Review/Decide", "POST", Summary = "Approves or rejects queue entries. Items are written as 'itemId:holiday'. Tags follow on the next scan.")]
+    public class DecideRequest : IReturn<object>
+    {
+        public string[] Items { get; set; } = Array.Empty<string>();
+
+        public bool Approve { get; set; }
+    }
+
+    public class SeasonalPassApiService : IService
+    {
+        private static SeasonalPassHost Host => SeasonalPassHost.Instance ?? throw new InvalidOperationException("Seasonal Pass is not running yet");
+
+        public object Get(StatusRequest request)
+        {
+            var cfg = Plugin.Instance!.Configuration;
+            var counts = Host.Tagger.Queue.Counts();
+            return new Dictionary<string, object?>
+            {
+                ["DryRun"] = cfg.DryRun,
+                ["LastScan"] = Host.Tagger.Last,
+                ["Pending"] = counts.GetValueOrDefault(ReviewStatus.Pending),
+                ["Approved"] = counts.GetValueOrDefault(ReviewStatus.Approved),
+                ["Rejected"] = counts.GetValueOrDefault(ReviewStatus.Rejected),
+            };
+        }
+
+        public object Post(StartScanRequest request)
+        {
+            var cfg = Plugin.Instance!.Configuration;
+            if (Host.Tagger.Last.Running)
+            {
+                return new Dictionary<string, object> { ["Started"] = false, ["Reason"] = "A scan is already running" };
+            }
+
+            Task.Run(() => Host.Tagger.Run(cfg, CancellationToken.None));
+            return new Dictionary<string, object> { ["Started"] = true, ["DryRun"] = cfg.DryRun };
+        }
+
+        public object Get(ReviewRequest request)
+        {
+            ReviewStatus? status = ReviewStatus.Pending;
+            if (!string.IsNullOrWhiteSpace(request.Status))
+            {
+                status = Enum.TryParse<ReviewStatus>(request.Status, true, out var s) ? s : ReviewStatus.Pending;
+            }
+
+            var (items, total) = Host.Tagger.Queue.Page(status, string.IsNullOrWhiteSpace(request.Holiday) ? null : request.Holiday, request.Skip, request.Take <= 0 ? 50 : request.Take);
+            return new Dictionary<string, object> { ["Total"] = total, ["Items"] = items };
+        }
+
+        public object Post(DecideRequest request)
+        {
+            var parsed = new List<(long, string)>();
+            foreach (var raw in request.Items ?? Array.Empty<string>())
+            {
+                var parts = raw.Split(':', 2);
+                if (parts.Length == 2 && long.TryParse(parts[0], out var id))
+                {
+                    parsed.Add((id, parts[1]));
+                }
+            }
+
+            return new Dictionary<string, object> { ["Updated"] = Host.Tagger.Decide(parsed, request.Approve) };
+        }
+    }
+}

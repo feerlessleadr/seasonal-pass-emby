@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- Emby Server 4.10.x runs plugins on net8.0. -->
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>SeasonalPass</RootNamespace>
+    <AssemblyName>SeasonalPass</AssemblyName>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Version Condition="'$(Version)' == ''">0.4.3</Version>
+    <AssemblyVersion Condition="'$(AssemblyVersion)' == ''">$(Version).0</AssemblyVersion>
+    <!-- Point EmbySystemDir at the "system" folder of an Emby Server 4.10.x install (or set EMBY_SYSTEM_DIR).
+         NOT the NuGet package: 4.9.1.90 lacks the home-section methods (see DECISIONS.md). -->
+    <EmbySystemDir Condition="'$(EmbySystemDir)' == ''">$(EMBY_SYSTEM_DIR)</EmbySystemDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="SeasonalPass.Tests" />
+    <EmbeddedResource Include="Configuration\SeasonalPass.html" />
+    <EmbeddedResource Include="Configuration\SeasonalPass.js" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="MediaBrowser.Common"><HintPath>$(EmbySystemDir)\MediaBrowser.Common.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="MediaBrowser.Controller"><HintPath>$(EmbySystemDir)\MediaBrowser.Controller.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="MediaBrowser.Model"><HintPath>$(EmbySystemDir)\MediaBrowser.Model.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+
+  <!-- Emby ships Microsoft.Extensions.* itself; compile against the targeting pack only. -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+</Project>
+
+
