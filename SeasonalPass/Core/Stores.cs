@@ -108,6 +108,15 @@ namespace SeasonalPass.Core
             }
         }
 
+        /// <summary>How many items carry this tag from us.</summary>
+        public int CountWithTag(string tag)
+        {
+            lock (_lock)
+            {
+                return _owned.Values.Count(tags => tags.Contains(tag, StringComparer.OrdinalIgnoreCase));
+            }
+        }
+
         /// <summary>Every item id and the tags we added to it (a copy).</summary>
         public List<(long ItemId, string[] Tags)> Items()
         {

@@ -64,6 +64,51 @@ namespace SeasonalPass.Tests
             Assert.True(w.IsActive(new DateTime(2026, 4, 6)));
             Assert.False(w.IsActive(new DateTime(2026, 4, 7)));
         }
+
+        [Fact]
+        public void NextRangeIsTheRunningWindowWhenInside()
+        {
+            var xmas = Holiday.Defaults().Single(h => h.Key == "christmas").Window;
+            Assert.Equal((new DateTime(2026, 12, 1), new DateTime(2026, 12, 31)), xmas.NextRange(new DateTime(2026, 12, 14)));
+            Assert.Equal((new DateTime(2026, 12, 1), new DateTime(2026, 12, 31)), xmas.NextRange(new DateTime(2026, 12, 31)));
+        }
+
+        [Fact]
+        public void NextRangeIsTheUpcomingWindowWhenOutside()
+        {
+            var xmas = Holiday.Defaults().Single(h => h.Key == "christmas").Window;
+            Assert.Equal((new DateTime(2026, 12, 1), new DateTime(2026, 12, 31)), xmas.NextRange(new DateTime(2026, 6, 1)));
+            Assert.Equal((new DateTime(2027, 12, 1), new DateTime(2027, 12, 31)), xmas.NextRange(new DateTime(2027, 1, 2)));
+        }
+
+        [Fact]
+        public void NextRangeHandlesWrapAndPaddedWindows()
+        {
+            var wrap = new HolidayWindow { Kind = WindowKind.FixedDates, StartMonth = 12, StartDay = 20, EndMonth = 1, EndDay = 5 };
+            Assert.Equal((new DateTime(2026, 12, 20), new DateTime(2027, 1, 5)), wrap.NextRange(new DateTime(2027, 1, 3)));
+            Assert.Equal((new DateTime(2026, 12, 20), new DateTime(2027, 1, 5)), wrap.NextRange(new DateTime(2026, 7, 1)));
+
+            var thanks = Holiday.Defaults().Single(h => h.Key == "thanksgiving").Window;
+            Assert.Equal((new DateTime(2026, 11, 12), new DateTime(2026, 11, 29)), thanks.NextRange(new DateTime(2026, 8, 1)));
+            Assert.Equal((new DateTime(2027, 11, 11), new DateTime(2027, 11, 28)), thanks.NextRange(new DateTime(2026, 12, 14)));
+
+            var easter = new HolidayWindow { Kind = WindowKind.Easter, DaysBefore = 7, DaysAfter = 1 };
+            Assert.Equal((new DateTime(2026, 3, 29), new DateTime(2026, 4, 6)), easter.NextRange(new DateTime(2026, 1, 10)));
+        }
+
+        [Fact]
+        public void NextRangeAgreesWithIsActive()
+        {
+            foreach (var h in Holiday.Defaults())
+            {
+                for (var day = new DateTime(2026, 1, 1); day < new DateTime(2027, 6, 1); day = day.AddDays(7))
+                {
+                    var (start, end) = h.Window.NextRange(day);
+                    Assert.True(end >= day);
+                    Assert.Equal(day >= start, h.Window.IsActive(day));
+                }
+            }
+        }
     }
 
     public class PlannerTests

@@ -1,9 +1,9 @@
 ﻿# STATUS: Seasonal Pass (seasonal-pass-emby)
 
-Last updated: 2026-12-14. Not a git repo yet. No plugin code (only a throw-away spike plugin, deleted).
+Last updated: 2026-12-14. Version 0.4.3 released (v0.4.3.0). Current work: redesign of the settings page (look and flow).
 
 ## What this is
-A planned Emby plugin: classify holiday movies/series/episodes, tag them permanently, and show a home-screen row per holiday only during its date window.
+An Emby plugin: classifies holiday movies/series/episodes, tags them, and shows a home-screen row per holiday only during its date window.
 
 ## Done
 - 2026-12-14: research (see `C:\dev\_docs\RESEARCH-seasonal-home-row.md`), project registered, name locked.
@@ -48,17 +48,18 @@ Added at the owner's request: admin control over which libraries are used and ov
 - Verified live (test server, dry run): the new page files are served at 0.3.0; 3 borderline items queued; paging split them 2 and 1; the holiday and status filters worked; approving one moved it to Approved; no tags were written. Test edits reverted, plugin files removed.
 - NOT verified: the page inside a real Emby dashboard with a real login (the mock does not run Emby's own page framework or its custom elements, which `is="emby-select"` and `is="emby-checkbox"` rely on); the layout and look on a phone or TV browser.
 - Note: the Approved and Rejected lists have no "undo to waiting" button; approving a rejected title (or the reverse) is the way to change a decision.
-## Phase 1e: TMDb keywords, NFO finding, first-run runbook (2026-12-14, version 0.4.3, built and tested, not committed)
+## Phase 1e: TMDb keywords, NFO finding, first-run runbook (2026-12-14, version 0.4.3, built, tested and released as v0.4.3.0)
 - TMDb phase built: for Movie items only, the scan asks TMDb for the movie's keywords (GET /movie/{id}/keywords, Bearer token in the header only) and an exact keyword match (christmas, halloween, thanksgiving) adds 0.8 evidence. Results are cached 30 days in SeasonalPass.tmdb.json; 404 gives an empty list, 401/403 stops TMDb for that scan with a warning, 429 waits once. Off by default (UseTmdb); the token is typed on the settings page, stored in the plugin settings only, never sent back to the page, kept when the field is left blank, and removable with a checkbox. A dry run also queries TMDb (read-only). Episodes never use TMDb (it has no episode keywords).
 - 80 unit tests and 34 page render checks pass (the render checks cover the token never appearing in the page, kept/replaced/cleared on save, and no token in URLs or messages).
 - NFO finding (verified on the test server): when a library saves local metadata with the NFO saver, adding a tag makes Emby write or update a .nfo file next to the media file. The settings page labels such libraries and docs/FIRST-RUN.md (new) walks through the first run on the real server, including undoing it.
 - Dashboard visit (2026-12-14, real Emby 4.10 dashboard, admin login by the owner, test server): the page renders and works end to end (libraries, family rating, users, holidays, TMDb section, save, dry-run scan of 167 items, last-scan summary, empty review queue). It found two bugs the mock hid, both fixed: Emby 4.10 returns the library list as {Items} (page showed no libraries, users or holidays), and collections and playlists were listed as scannable libraries. The mock now returns the real shapes. A tab I had polluted with debug hooks looked broken; a fresh tab was fine. NOT verified in the dashboard: approving a queue item, a typed TMDb token round trip, a phone or TV browser layout, and whether a browser that already loaded an older plugin version shows a stale page after an upgrade.
 - NOT verified: a live call to TMDb (no token available here); whether TMDb's keyword names are exactly the strict ones used (christmas, halloween, thanksgiving); behavior on a large real library.
 ## Next action
-1. Open the settings page once in a real Emby dashboard (owner login) and click through it; fix whatever the mock could not show.
-2. Owner follows docs/FIRST-RUN.md on the real server: dry run, read samples and queue, decide about NFO writes, then turn the dry run off.
+1. Settings page redesign 0.5.0: built, render test 60 checks, checked in the real dashboard, NOT committed, no release. Per-person libraries are limited to scanned and openable ones. Open: phone/TV widths, sticky bar. Owner reviews the look, then commit and release on request (needs docs/releases/v0.5.0.0.md).
+2. Owner tests the released plugin on the real server using docs/FIRST-RUN.md: dry run, read samples and queue, decide about NFO writes, then turn the dry run off.
 3. After the owner pastes a TMDb token and runs a dry run, check the TMDb counts in the scan summary and tune keyword names if needed.
-4. Repo feerlessleadr/seasonal-pass-emby (public), `main` pushed. Security on (2026-12-14): secret scanning with push protection, Dependabot alerts, security updates and weekly version PRs, private vulnerability reporting, CodeQL default setup (C# and Actions), immutable releases, branch protection against force-push and deletion, branch deleted after merge. CI runs the unit tests (not the plugin build: it needs Emby DLLs). Not available: secret-scanning non-provider patterns and validity checks stayed disabled. Release only on "publish it".
+4. Release v0.4.3.0 published 2026-12-14 from commit e3daa1a: workflow run succeeded, SHA-256 af6ea8d192ee2f4036234b151eb73f63c9b1f3e188ee21bfe2bd3335ec28a20a (matches the downloaded DLL), build attestation verified. The released DLL itself has not been run on a server (the same code was live-tested as 0.4.3). Next release tag is v + version + ".0"; release notes docs/releases/v<tag>.md must be committed first; only on "publish it".
+5. Repo security (feerlessleadr/seasonal-pass-emby, public): secret scanning with push protection, Dependabot alerts, security updates and weekly version PRs, private vulnerability reporting, CodeQL default setup, immutable releases (a published release cannot be changed), branch protection against force-push and deletion. CI runs the unit tests only (the plugin build needs Emby DLLs, which the release workflow downloads with a pinned SHA-256). Stayed disabled: secret-scanning non-provider patterns and validity checks. The token used here cannot start workflows by hand.
 ## Owner decisions (2026-12-14)
 - Devices: Android phone, Android TV, iOS (Android and Android TV verified in emulators; iOS unverified, owner cannot test it).
 - Users: a chosen list, picked in the plugin settings page (not all users).

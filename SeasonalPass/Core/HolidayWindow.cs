@@ -58,6 +58,47 @@ namespace SeasonalPass.Core
             }
         }
 
+        /// <summary>
+        /// The window that is running on <paramref name="today"/>, or the next one to start (this year or the next).
+        /// Returns inclusive first and last days. Used by the settings page to say "showing until Dec 31" or "next: Oct 1 to Oct 31".
+        /// </summary>
+        public (DateTime Start, DateTime End) NextRange(DateTime today)
+        {
+            var t = today.Date;
+            var ranges = new System.Collections.Generic.List<(DateTime Start, DateTime End)>();
+            for (var year = t.Year - 1; year <= t.Year + 1; year++)
+            {
+                switch (Kind)
+                {
+                    case WindowKind.FixedDates:
+                        var start = new DateTime(year, StartMonth, Math.Min(StartDay, DateTime.DaysInMonth(year, StartMonth)));
+                        var endYear = (StartMonth * 100) + StartDay <= (EndMonth * 100) + EndDay ? year : year + 1;
+                        var end = new DateTime(endYear, EndMonth, Math.Min(EndDay, DateTime.DaysInMonth(endYear, EndMonth)));
+                        ranges.Add((start, end));
+                        break;
+                    case WindowKind.NthWeekday:
+                        var nth = NthWeekdayOf(year, Month, Weekday, Nth);
+                        ranges.Add((nth.AddDays(-DaysBefore), nth.AddDays(DaysAfter)));
+                        break;
+                    case WindowKind.Easter:
+                        var easter = EasterSunday(year);
+                        ranges.Add((easter.AddDays(-DaysBefore), easter.AddDays(DaysAfter)));
+                        break;
+                }
+            }
+
+            ranges.Sort((a, b) => a.Start.CompareTo(b.Start));
+            foreach (var r in ranges)
+            {
+                if (r.End >= t)
+                {
+                    return r;
+                }
+            }
+
+            return (t, t);
+        }
+
         private bool InAround(DateTime d, DateTime anchor)
             => d >= anchor.AddDays(-DaysBefore) && d <= anchor.AddDays(DaysAfter);
 

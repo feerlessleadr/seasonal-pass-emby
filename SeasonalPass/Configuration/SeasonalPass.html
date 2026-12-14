@@ -1,86 +1,291 @@
-﻿<div is="emby-scroller" class="view flex flex-direction-column scrollFrameY flex-grow" data-horizontal="false" data-forcescrollbar="true" data-centerfocus="true" data-bindheader="true" data-controller="__plugin/SeasonalPassjs" data-title="Seasonal Pass">
+<div is="emby-scroller" class="view flex flex-direction-column scrollFrameY flex-grow" data-horizontal="false" data-forcescrollbar="true" data-centerfocus="true" data-bindheader="true" data-controller="__plugin/SeasonalPassjs" data-title="Seasonal Pass">
     <div class="scrollSlider flex-grow flex-direction-column padded-left padded-left-page padded-right padded-top-page padded-bottom-page">
-        <div class="content-primary">
-            <h1>Seasonal Pass</h1>
-            <p>Finds holiday movies and episodes, tags them, and shows them as home-screen rows only during their season.</p>
+        <div class="content-primary sp-page">
+            <style>
+                .sp-page {
+                    --sp-accent: hsl(var(--theme-primary-color-hue, 116) var(--theme-primary-color-saturation, 41%) var(--theme-primary-color-lightness, 50%));
+                    --sp-line: var(--line-background, hsla(0, 0%, 50%, .25));
+                    --sp-card: hsla(var(--card-background-hue, 240), var(--card-background-saturation, 14%), var(--card-background-lightness, 95%), .75);
+                    --sp-dim: .62;
+                    max-width: 66em;
+                    margin: 0 auto;
+                    padding-bottom: 6em;
+                }
+                .sp-page * { box-sizing: border-box; }
+                .sp-page h1, .sp-page h2, .sp-page h3, .sp-page p { margin: 0; }
+                .sp-hero { padding: .4em 0 1em; }
+                .sp-hero h1 { font-size: 2em; font-weight: 700; letter-spacing: -.01em; }
+                .sp-sub { opacity: var(--sp-dim); font-size: .95em; line-height: 1.45; }
+                .sp-hero .sp-sub { margin-top: .3em; font-size: 1.05em; }
 
-            <div class="checkboxContainer checkboxContainer-withDescription">
-                <label><input is="emby-checkbox" type="checkbox" id="spDryRun" /><span>Dry run</span></label>
-                <div class="fieldDescription checkboxFieldDescription">While this is on, scans and row changes are only planned and logged. Nothing is tagged and no row is added.</div>
+                /* mode banner */
+                .sp-banner { display: flex; align-items: center; gap: 1em; padding: .9em 1.1em; border-radius: 14px; border: 1px solid var(--sp-line); margin-bottom: 1.1em; }
+                .sp-banner[data-mode="dry"] { background: hsla(38, 95%, 52%, .16); border-color: hsla(38, 95%, 45%, .5); }
+                .sp-banner[data-mode="live"] { background: hsla(140, 55%, 42%, .15); border-color: hsla(140, 55%, 38%, .5); }
+                .sp-banner-icon { font-size: 1.8em; line-height: 1; }
+                .sp-banner-text { flex: 1; min-width: 0; }
+                .sp-banner-text strong { display: block; font-size: 1.05em; margin-bottom: .15em; }
+                .sp-banner-text span { opacity: .8; font-size: .92em; line-height: 1.4; }
+                .sp-banner label { display: flex; align-items: center; gap: .6em; font-weight: 600; cursor: pointer; white-space: nowrap; }
+
+                /* stat tiles */
+                .sp-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(11.5em, 1fr)); gap: .8em; margin-bottom: .8em; }
+                .sp-stat { background: var(--sp-card); border: 1px solid var(--sp-line); border-radius: 14px; padding: .9em 1.05em; text-align: left; color: inherit; font: inherit; }
+                button.sp-stat { cursor: pointer; }
+                button.sp-stat:hover { border-color: var(--sp-accent); }
+                .sp-stat-label { font-size: .78em; text-transform: uppercase; letter-spacing: .06em; opacity: var(--sp-dim); font-weight: 600; }
+                .sp-stat-value { font-size: 1.45em; font-weight: 700; margin-top: .15em; line-height: 1.2; overflow-wrap: anywhere; }
+                .sp-stat-sub { font-size: .85em; opacity: var(--sp-dim); margin-top: .15em; }
+                .sp-scandetails { margin: 0 0 1.4em; font-size: .92em; }
+                .sp-scandetails summary { cursor: pointer; opacity: .8; padding: .3em 0; }
+                .sp-scandetails .sp-scanline { opacity: .85; line-height: 1.5; margin: .3em 0; }
+                .sp-scandetails pre { white-space: pre-wrap; font-size: .85em; opacity: .8; margin: .4em 0 0; }
+
+                /* tabs */
+                .sp-tabs { display: flex; gap: .3em; border-bottom: 1px solid var(--sp-line); margin-bottom: 1.3em; overflow-x: auto; scrollbar-width: none; }
+                .sp-tab { appearance: none; background: none; border: 0; border-bottom: 3px solid transparent; color: inherit; font: inherit; font-weight: 600; padding: .75em 1.1em; cursor: pointer; opacity: var(--sp-dim); white-space: nowrap; display: flex; align-items: center; gap: .5em; margin-bottom: -1px; }
+                .sp-tab:hover { opacity: 1; }
+                .sp-tab[aria-selected="true"] { opacity: 1; border-bottom-color: var(--sp-accent); }
+                .sp-count { background: var(--sp-accent); color: #fff; border-radius: 1em; font-size: .78em; padding: .1em .55em; min-width: 1.7em; text-align: center; }
+                .sp-panel[hidden] { display: none; }
+                .sp-panel-intro { opacity: var(--sp-dim); margin-bottom: 1.4em; line-height: 1.5; max-width: 48em; }
+
+                /* cards */
+                .sp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(20em, 1fr)); gap: 1em; }
+                .sp-stack { display: flex; flex-direction: column; gap: 1em; }
+                .sp-card { background: var(--sp-card); border: 1px solid var(--sp-line); border-radius: 16px; padding: 1.15em 1.25em; }
+                .sp-card > header { display: flex; align-items: center; gap: .85em; }
+                .sp-card > header .sp-grow { flex: 1; min-width: 0; }
+                .sp-card h3 { font-size: 1.12em; font-weight: 700; }
+                .sp-card .sp-card-intro { opacity: var(--sp-dim); font-size: .92em; line-height: 1.5; margin: .35em 0 .9em; }
+                .sp-emoji { font-size: 2em; line-height: 1; width: 1.3em; text-align: center; }
+                .sp-avatar { width: 2.5em; height: 2.5em; border-radius: 50%; background: var(--sp-accent); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; flex: none; }
+                .sp-holiday[data-state="off"] .sp-emoji, .sp-user[data-on="false"] .sp-avatar { filter: grayscale(1); opacity: .55; }
+                .sp-holiday[data-state="off"] .sp-body, .sp-user[data-on="false"] .sp-body { opacity: .45; }
+
+                .sp-status { display: inline-flex; align-items: center; gap: .45em; font-size: .85em; margin-top: .25em; }
+                .sp-status::before { content: ""; width: .65em; height: .65em; border-radius: 50%; background: hsl(0, 0%, 55%); flex: none; }
+                [data-state="active"] .sp-status::before { background: hsl(140, 60%, 42%); box-shadow: 0 0 0 3px hsla(140, 60%, 42%, .25); }
+                [data-state="soon"] .sp-status::before { background: hsl(38, 95%, 50%); }
+
+                .sp-facts { display: grid; grid-template-columns: 1fr 1fr; gap: .7em; margin: 1em 0; padding: .8em 0; border-top: 1px solid var(--sp-line); border-bottom: 1px solid var(--sp-line); }
+                .sp-facts dt { font-size: .75em; text-transform: uppercase; letter-spacing: .06em; opacity: var(--sp-dim); font-weight: 600; }
+                .sp-facts dd { margin: .15em 0 0; font-weight: 600; }
+                .sp-fieldlabel { font-size: .78em; text-transform: uppercase; letter-spacing: .06em; opacity: var(--sp-dim); font-weight: 600; margin: 1em 0 .45em; }
+                .sp-body > .sp-fieldlabel:first-child { margin-top: 0; }
+                .sp-card > header + .sp-body { margin-top: 1.1em; }
+                .sp-field + .sp-row, .sp-hint + .sp-row { margin-top: .9em; }
+                .sp-hint { opacity: var(--sp-dim); font-size: .85em; margin-top: .55em; line-height: 1.4; }
+
+                /* segmented control */
+                .sp-seg { display: inline-flex; max-width: 100%; border: 1px solid var(--sp-line); border-radius: 11px; padding: 3px; gap: 3px; background: hsla(0, 0%, 50%, .08); }
+                .sp-seg button { appearance: none; border: 0; background: transparent; color: inherit; font: inherit; font-size: .92em; font-weight: 600; padding: .5em .95em; border-radius: 8px; cursor: pointer; opacity: .7; display: inline-flex; align-items: center; white-space: nowrap; }
+                .sp-seg button:hover { opacity: 1; }
+                .sp-seg button[aria-pressed="true"] { background: var(--sp-accent); color: #fff; opacity: 1; box-shadow: 0 1px 3px rgba(0, 0, 0, .25); }
+                .sp-ico { display: inline-flex; flex-direction: column; gap: 2px; width: 1.15em; margin-right: .5em; }
+                .sp-ico i { display: block; height: .27em; border-radius: 2px; background: currentColor; opacity: .75; }
+                .sp-ico.one i { height: .6em; }
+
+                /* switch */
+                .sp-switch { appearance: none; -webkit-appearance: none; width: 2.7em; height: 1.55em; border-radius: 1em; background: hsla(0, 0%, 50%, .4); position: relative; cursor: pointer; flex: none; transition: background .15s; border: 0; margin: 0; }
+                .sp-switch::after { content: ""; position: absolute; top: .2em; left: .2em; width: 1.15em; height: 1.15em; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .4); transition: transform .15s; }
+                .sp-switch:checked { background: var(--sp-accent); }
+                .sp-switch:checked::after { transform: translateX(1.15em); }
+                .sp-switch:focus-visible, .sp-tab:focus-visible, .sp-seg button:focus-visible, .sp-btn:focus-visible { outline: 2px solid var(--sp-accent); outline-offset: 2px; }
+                .sp-row { display: flex; align-items: center; gap: 1em; padding: .8em 0; border-top: 1px solid var(--sp-line); }
+                .sp-row:first-of-type { border-top: 0; }
+                .sp-row .sp-grow { flex: 1; min-width: 0; }
+                .sp-row .sp-row-title { font-weight: 600; }
+                .sp-row .sp-sub { margin-top: .15em; }
+
+                /* chips (libraries) */
+                .sp-chips { display: flex; flex-wrap: wrap; gap: .5em; }
+                .sp-chip { position: relative; cursor: pointer; }
+                .sp-chip input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+                .sp-chip span { display: inline-flex; align-items: center; gap: .5em; padding: .5em 1em; border: 1px solid var(--sp-line); border-radius: 2em; font-weight: 600; font-size: .92em; background: hsla(0, 0%, 50%, .07); }
+                .sp-chip input:checked + span { background: var(--sp-accent); border-color: var(--sp-accent); color: #fff; }
+                .sp-chip input:checked + span::before { content: "\2713"; font-weight: 700; }
+                .sp-chip input:focus-visible + span { outline: 2px solid var(--sp-accent); outline-offset: 2px; }
+                .sp-chip small { font-weight: 600; font-size: .78em; padding: .1em .5em; border-radius: 1em; background: hsla(38, 95%, 50%, .3); }
+                .sp-chip input:checked + span small { background: rgba(255, 255, 255, .28); }
+                .sp-callout { margin-top: .9em; padding: .75em 1em; border-radius: 10px; background: hsla(38, 95%, 52%, .14); border: 1px solid hsla(38, 95%, 45%, .4); font-size: .9em; line-height: 1.45; }
+                .sp-callout[hidden] { display: none; }
+
+                /* fields */
+                .sp-field { margin-top: .9em; }
+                .sp-field label.sp-label { display: block; font-size: .85em; font-weight: 600; margin-bottom: .35em; }
+                .sp-input { width: 100%; padding: .65em .8em; border-radius: 10px; border: 1px solid var(--sp-line); background: hsla(0, 0%, 50%, .08); color: inherit; font: inherit; }
+                .sp-input:focus { outline: 2px solid var(--sp-accent); outline-offset: 1px; }
+                .sp-page select.sp-input { appearance: auto; }
+
+                /* review */
+                .sp-toolbar { display: flex; flex-wrap: wrap; gap: .8em 1.2em; align-items: center; margin-bottom: 1em; }
+                .sp-toolbar .sp-field { margin: 0; display: flex; align-items: center; gap: .6em; }
+                .sp-toolbar .sp-field label.sp-label { margin: 0; }
+                .sp-toolbar .sp-input { width: auto; min-width: 11em; }
+                .sp-list { display: flex; flex-direction: column; border: 1px solid var(--sp-line); border-radius: 14px; overflow: hidden; background: var(--sp-card); }
+                .sp-review-item { display: flex; align-items: center; gap: 1em; padding: .85em 1.1em; border-top: 1px solid var(--sp-line); cursor: pointer; }
+                .sp-review-item:first-child { border-top: 0; }
+                .sp-review-item:hover { background: hsla(0, 0%, 50%, .08); }
+                .sp-review-item input { width: 1.2em; height: 1.2em; flex: none; accent-color: var(--sp-accent); margin: 0; }
+                .sp-review-main { flex: 1; min-width: 0; }
+                .sp-review-title { font-weight: 600; overflow-wrap: anywhere; }
+                .sp-review-series { opacity: var(--sp-dim); font-size: .9em; }
+                .sp-review-reasons { opacity: var(--sp-dim); font-size: .85em; margin-top: .2em; }
+                .sp-review-meta { display: flex; flex-direction: column; align-items: flex-end; gap: .3em; flex: none; font-size: .85em; }
+                .sp-pill { display: inline-block; padding: .1em .65em; border-radius: 1em; background: hsla(0, 0%, 50%, .18); font-size: .8em; font-weight: 600; margin-left: .4em; vertical-align: middle; }
+                .sp-meter { width: 6em; height: .45em; border-radius: 1em; background: hsla(0, 0%, 50%, .25); overflow: hidden; }
+                .sp-meter i { display: block; height: 100%; background: var(--sp-accent); }
+                .sp-empty { text-align: center; padding: 2.5em 1em; opacity: .75; }
+                .sp-empty .sp-emoji { display: block; margin: 0 auto .3em; width: auto; font-size: 2.4em; }
+                .sp-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: .8em; margin-top: 1em; }
+                .sp-bulk .sp-grow { flex: 1; }
+                .sp-bulk label { display: inline-flex; align-items: center; gap: .5em; cursor: pointer; }
+                .sp-bulk label input { accent-color: var(--sp-accent); width: 1.15em; height: 1.15em; margin: 0; }
+
+                /* buttons and the sticky save bar */
+                .sp-btn { appearance: none; border: 1px solid var(--sp-line); background: hsla(0, 0%, 50%, .12); color: inherit; font: inherit; font-weight: 600; padding: .65em 1.3em; border-radius: 10px; cursor: pointer; }
+                .sp-btn:hover:not(:disabled) { border-color: var(--sp-accent); }
+                .sp-btn:disabled { opacity: .4; cursor: default; }
+                .sp-btn.sp-primary { background: var(--sp-accent); border-color: var(--sp-accent); color: #fff; }
+                .sp-savebar { position: sticky; bottom: .8em; z-index: 5; display: flex; align-items: center; gap: .8em; margin-top: 1.6em; padding: .75em 1em; border-radius: 14px; border: 1px solid var(--sp-line); background: hsla(var(--background-hue, 0), var(--background-saturation, 0%), var(--background-lightness, 100%), .94); box-shadow: 0 6px 24px rgba(0, 0, 0, .22); backdrop-filter: blur(8px); }
+                .sp-savebar .sp-grow { flex: 1; min-width: 0; }
+                .sp-dirty { display: inline-flex; align-items: center; gap: .5em; font-size: .92em; opacity: .85; }
+                .sp-dirty::before { content: ""; width: .6em; height: .6em; border-radius: 50%; background: hsl(140, 60%, 42%); }
+                .sp-dirty[data-dirty="true"] { opacity: 1; font-weight: 600; }
+                .sp-dirty[data-dirty="true"]::before { background: hsl(38, 95%, 50%); }
+
+                @media (max-width: 800px) {
+                    .sp-savebar { bottom: 5.2em; flex-wrap: wrap; }
+                    .sp-banner { flex-wrap: wrap; }
+                    .sp-review-item { flex-wrap: wrap; }
+                    .sp-review-meta { flex-direction: row; align-items: center; margin-left: 2.2em; }
+                }
+            </style>
+
+            <div class="sp-hero">
+                <h1>Seasonal Pass</h1>
+                <p class="sp-sub">Holiday movies and episodes appear on your home screen only when it is their season.</p>
             </div>
 
-            <h3>Libraries to scan</h3>
-            <div class="fieldDescription">Only titles in the checked libraries are looked at and tagged. Check none to scan every library. A library that saves metadata next to its media will get a .nfo file written or updated for every title that is tagged.</div>
-            <div id="spLibraries"></div>
-
-            <h3>Family friendly</h3>
-            <div class="fieldDescription">Titles at or under this rating also get a "-family" tag. Users set to "Family friendly only" see only those.</div>
-            <div class="selectContainer">
-                <select is="emby-select" id="spFamilyRating" label="Highest rating that counts as family friendly"></select>
-            </div>
-            <div class="checkboxContainer checkboxContainer-withDescription">
-                <label><input is="emby-checkbox" type="checkbox" id="spUnrated" /><span>Count titles with no rating as family friendly</span></label>
-                <div class="fieldDescription checkboxFieldDescription">Off is safer: an unrated title is kept out of family rows.</div>
-            </div>
-            <div class="checkboxContainer checkboxContainer-withDescription">
-                <label><input is="emby-checkbox" type="checkbox" id="spHorror" /><span>Keep Horror-genre titles out of family rows</span></label>
-                <div class="fieldDescription checkboxFieldDescription">Even when the rating is low enough.</div>
+            <div class="sp-banner" id="spBanner" data-mode="dry">
+                <div class="sp-banner-icon" id="spBannerIcon" aria-hidden="true">&#129514;</div>
+                <div class="sp-banner-text">
+                    <strong id="spBannerTitle">Dry run is on</strong>
+                    <span id="spBannerText">Scans only plan changes. Nothing is tagged and no row is added or removed. Read the results, then turn this off to go live.</span>
+                </div>
+                <label><span>Dry run</span><input type="checkbox" class="sp-switch" id="spDryRun" /></label>
             </div>
 
-            <h3>TMDb keywords (optional)</h3>
-            <div class="fieldDescription">For movies, The Movie Database can say whether a film is a Christmas, Halloween or Thanksgiving film. Episodes are not covered (TMDb has no episode keywords). Only the movie's public TMDb number is sent to TMDb. Dry runs also ask TMDb, because that is only reading.</div>
-            <div class="checkboxContainer">
-                <label><input is="emby-checkbox" type="checkbox" id="spUseTmdb" /><span>Use TMDb keywords</span></label>
+            <div class="sp-stats">
+                <div class="sp-stat"><div class="sp-stat-label">In season now</div><div class="sp-stat-value" id="spStatNow">...</div><div class="sp-stat-sub" id="spStatNowSub"></div></div>
+                <div class="sp-stat"><div class="sp-stat-label">Titles tagged</div><div class="sp-stat-value" id="spStatTagged">...</div><div class="sp-stat-sub" id="spStatTaggedSub"></div></div>
+                <button type="button" class="sp-stat" id="spStatPendingTile"><div class="sp-stat-label">Waiting for review</div><div class="sp-stat-value" id="spStatPending">...</div><div class="sp-stat-sub">Open the review list</div></button>
+                <div class="sp-stat"><div class="sp-stat-label">Last scan</div><div class="sp-stat-value" id="spStatScan">...</div><div class="sp-stat-sub" id="spStatScanSub"></div></div>
             </div>
-            <div class="inputContainer">
-                <input is="emby-input" type="password" id="spTmdbToken" label="TMDb read access token" autocomplete="off" />
-                <div class="fieldDescription" id="spTmdbSaved"></div>
-            </div>
-            <div class="checkboxContainer">
-                <label><input is="emby-checkbox" type="checkbox" id="spTmdbClear" /><span>Remove the saved token</span></label>
+            <details class="sp-scandetails">
+                <summary>Last scan details</summary>
+                <div id="spScanStatus" class="sp-scanline">No scan yet.</div>
+                <pre id="spScanSamples"></pre>
+            </details>
+
+            <div class="sp-tabs" role="tablist">
+                <button type="button" class="sp-tab" role="tab" data-tab="holidays" aria-selected="true">Holidays</button>
+                <button type="button" class="sp-tab" role="tab" data-tab="people" aria-selected="false">People</button>
+                <button type="button" class="sp-tab" role="tab" data-tab="library" aria-selected="false">Libraries and filters</button>
+                <button type="button" class="sp-tab" role="tab" data-tab="review" aria-selected="false">Review <span class="sp-count" id="spReviewBadge" hidden>0</span></button>
             </div>
 
-            <h3>Users</h3>
-            <div class="fieldDescription">Check a user to give them seasonal rows. Emby still hides anything their account cannot access; "Hide libraries" removes more from their rows.</div>
-            <div id="spUsers"></div>
+            <section class="sp-panel" data-panel="holidays">
+                <p class="sp-panel-intro">Each holiday gets its own row on the home screen while its dates are running. Outside those dates the row disappears by itself.</p>
+                <div class="sp-grid" id="spHolidays"></div>
+            </section>
 
-            <h3>Holidays</h3>
-            <div id="spHolidays"></div>
+            <section class="sp-panel" data-panel="people" hidden>
+                <p class="sp-panel-intro">Choose who gets seasonal rows. Each person's rows only ever contain titles their own Emby account can open. For each person you can also keep higher-rated titles out (Family friendly only) and leave particular libraries out of their rows.</p>
+                <div class="sp-stack" id="spUsers"></div>
+            </section>
 
-            <div class="inputContainer">
-                <input is="emby-input" type="text" id="spTagPrefix" label="Tag prefix" />
-                <div class="fieldDescription">A tag is this prefix plus the holiday, for example holiday-christmas.</div>
+            <section class="sp-panel" data-panel="library" hidden>
+                <div class="sp-stack">
+                    <div class="sp-card">
+                        <header><div class="sp-grow"><h3>Where to look</h3></div></header>
+                        <p class="sp-card-intro">Only titles in the selected libraries are scanned and tagged. Select none to scan every library.</p>
+                        <div class="sp-chips" id="spLibraries"></div>
+                        <div class="sp-callout" id="spNfoNote" hidden>Libraries marked <strong>.nfo</strong> save information next to the media files. Tagging a title there writes or updates a .nfo file beside it.</div>
+                    </div>
+
+                    <div class="sp-card">
+                        <header><div class="sp-grow"><h3>Family friendly</h3></div></header>
+                        <p class="sp-card-intro">Titles at or under this rating also get a family tag. People set to "Family friendly only" see only those.</p>
+                        <div class="sp-field" style="margin-top:0">
+                            <label class="sp-label" for="spFamilyRating">Highest rating that counts as family friendly</label>
+                            <select class="sp-input" id="spFamilyRating"></select>
+                        </div>
+                        <div class="sp-row">
+                            <div class="sp-grow"><div class="sp-row-title">Count titles with no rating as family friendly</div><div class="sp-sub">Off is safer: an unrated title stays out of family rows.</div></div>
+                            <input type="checkbox" class="sp-switch" id="spUnrated" aria-label="Count titles with no rating as family friendly" />
+                        </div>
+                        <div class="sp-row">
+                            <div class="sp-grow"><div class="sp-row-title">Keep Horror-genre titles out of family rows</div><div class="sp-sub">Even when the rating is low enough.</div></div>
+                            <input type="checkbox" class="sp-switch" id="spHorror" aria-label="Keep Horror-genre titles out of family rows" />
+                        </div>
+                    </div>
+
+                    <div class="sp-card">
+                        <header><div class="sp-grow"><h3>TMDb keywords</h3></div></header>
+                        <p class="sp-card-intro">Optional. For movies, The Movie Database can say whether a film is a Christmas, Halloween or Thanksgiving film. Episodes are not covered, because TMDb has no episode keywords. Only the movie's public TMDb number is sent. Dry runs also ask TMDb, because that is only reading.</p>
+                        <div class="sp-row">
+                            <div class="sp-grow"><div class="sp-row-title">Use TMDb keywords</div></div>
+                            <input type="checkbox" class="sp-switch" id="spUseTmdb" aria-label="Use TMDb keywords" />
+                        </div>
+                        <div class="sp-field">
+                            <label class="sp-label" for="spTmdbToken">TMDb read access token</label>
+                            <input class="sp-input" type="password" id="spTmdbToken" autocomplete="off" />
+                            <div class="sp-hint" id="spTmdbSaved"></div>
+                        </div>
+                        <div class="sp-row" id="spTmdbClearRow">
+                            <div class="sp-grow"><div class="sp-row-title">Remove the saved token</div><div class="sp-sub">Takes effect when you save.</div></div>
+                            <input type="checkbox" class="sp-switch" id="spTmdbClear" aria-label="Remove the saved token" />
+                        </div>
+                    </div>
+
+                    <div class="sp-card">
+                        <header><div class="sp-grow"><h3>Advanced</h3></div></header>
+                        <div class="sp-field" style="margin-top:.6em">
+                            <label class="sp-label" for="spTagPrefix">Tag prefix</label>
+                            <input class="sp-input" type="text" id="spTagPrefix" />
+                            <div class="sp-hint">A tag is this prefix plus the holiday, for example holiday-christmas.</div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="sp-panel" data-panel="review" hidden>
+                <p class="sp-panel-intro">Titles the plugin is not sure about. Approve a title to give it its holiday tag, or reject it so it is never suggested again. Tags change on the next scan.</p>
+                <div class="sp-toolbar">
+                    <div class="sp-seg" id="spReviewStatus" data-value="Pending"></div>
+                    <div class="sp-field">
+                        <label class="sp-label" for="spReviewHoliday">Holiday</label>
+                        <select class="sp-input" id="spReviewHoliday"></select>
+                    </div>
+                </div>
+                <div class="sp-list" id="spReviewList"></div>
+                <div class="sp-bulk">
+                    <label><input type="checkbox" id="spReviewAll" /><span>Select everything on this page</span></label>
+                    <span class="sp-grow sp-sub" id="spReviewInfo"></span>
+                    <button type="button" class="sp-btn" id="spReviewPrev">Previous</button>
+                    <button type="button" class="sp-btn" id="spReviewNext">Next</button>
+                    <button type="button" class="sp-btn" id="spReviewReject">Reject selected</button>
+                    <button type="button" class="sp-btn sp-primary" id="spReviewApprove">Approve selected</button>
+                </div>
+            </section>
+
+            <div class="sp-savebar">
+                <div class="sp-grow"><span class="sp-dirty" id="spDirty" data-dirty="false">All changes saved</span></div>
+                <button type="button" class="sp-btn" id="spScan">Save and scan now</button>
+                <button type="button" class="sp-btn sp-primary" id="spSave">Save</button>
             </div>
-
-            <button is="emby-button" type="button" class="raised button-submit" id="spSave"><span>Save</span></button>
-            <button is="emby-button" type="button" class="raised" id="spScan"><span>Save and scan now</span></button>
-
-            <h3>Last scan</h3>
-            <div id="spScanStatus" class="fieldDescription">No scan yet.</div>
-            <pre id="spScanSamples" style="white-space: pre-wrap;"></pre>
-
-            <h3>Review queue</h3>
-            <div class="fieldDescription">Titles the plugin is not sure about. Approve to give a title its holiday tag, or reject so it is never suggested again. Tags change on the next scan.</div>
-            <div class="selectContainer">
-                <select is="emby-select" id="spReviewStatus" label="Show">
-                    <option value="Pending">Waiting for review</option>
-                    <option value="Approved">Approved</option>
-                    <option value="Rejected">Rejected</option>
-                </select>
-            </div>
-            <div class="selectContainer">
-                <select is="emby-select" id="spReviewHoliday" label="Holiday"></select>
-            </div>
-            <div class="checkboxContainer">
-                <label><input is="emby-checkbox" type="checkbox" id="spReviewAll" /><span>Select everything on this page</span></label>
-            </div>
-            <div id="spReviewList"></div>
-            <div id="spReviewInfo" class="fieldDescription"></div>
-            <button is="emby-button" type="button" class="raised" id="spReviewPrev"><span>Previous</span></button>
-            <button is="emby-button" type="button" class="raised" id="spReviewNext"><span>Next</span></button>
-            <button is="emby-button" type="button" class="raised button-submit" id="spReviewApprove"><span>Approve selected</span></button>
-            <button is="emby-button" type="button" class="raised" id="spReviewReject"><span>Reject selected</span></button>
         </div>
     </div>
 </div>
-

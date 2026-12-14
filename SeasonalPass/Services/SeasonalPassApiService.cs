@@ -52,8 +52,23 @@ namespace SeasonalPass.Services
         {
             var cfg = Plugin.Instance!.Configuration;
             var counts = Host.Tagger.Queue.Counts();
+            var today = DateTime.Now.Date;
+            var holidays = (cfg.Holidays ?? new List<Holiday>()).Select(h =>
+            {
+                var (start, end) = h.Window.NextRange(today);
+                return new Dictionary<string, object?>
+                {
+                    ["Key"] = h.Key,
+                    ["Active"] = h.Window.IsActive(today),
+                    ["Start"] = start.ToString("yyyy-MM-dd"),
+                    ["End"] = end.ToString("yyyy-MM-dd"),
+                    ["Tagged"] = Host.Tagger.TaggedCount(TagNames.Holiday(cfg.TagPrefix, h.Key)),
+                };
+            }).ToList();
             return new Dictionary<string, object?>
             {
+                ["Today"] = today.ToString("yyyy-MM-dd"),
+                ["Holidays"] = holidays,
                 ["DryRun"] = cfg.DryRun,
                 ["LastScan"] = Host.Tagger.Last,
                 ["Pending"] = counts.GetValueOrDefault(ReviewStatus.Pending),

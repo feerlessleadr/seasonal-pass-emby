@@ -57,6 +57,9 @@ namespace SeasonalPass.Services
 
         public ScanReport Last { get; private set; } = new();
 
+        /// <summary>How many titles carry this tag because of us (shown on the settings page).</summary>
+        public int TaggedCount(string tag) => _ledger.CountWithTag(tag);
+
         /// <summary>Runs one scan. Only one runs at a time; a second call while one is running returns the running report.</summary>
         public ScanReport Run(PluginConfiguration cfg, CancellationToken ct)
         {
