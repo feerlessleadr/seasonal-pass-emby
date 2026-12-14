@@ -93,6 +93,7 @@ namespace SeasonalPass.Services
                 ["Pending"] = counts.GetValueOrDefault(ReviewStatus.Pending),
                 ["Approved"] = counts.GetValueOrDefault(ReviewStatus.Approved),
                 ["Rejected"] = counts.GetValueOrDefault(ReviewStatus.Rejected),
+                ["Auto"] = Host.Tagger.AutoTaggedCount(cfg),
             };
         }
 
@@ -108,8 +109,30 @@ namespace SeasonalPass.Services
             return new Dictionary<string, object> { ["Started"] = true, ["DryRun"] = cfg.DryRun };
         }
 
+        private static List<Tagger.AutoTagged> _autoSnapshot = new();
+        private static readonly object AutoLock = new();
+
         public object Get(ReviewRequest request)
         {
+            if (string.Equals(request.Status, "Auto", StringComparison.OrdinalIgnoreCase))
+            {
+                // Built once when the first page is asked for, then paged from that snapshot (reading every title is the slow part).
+                List<Tagger.AutoTagged> snap;
+                lock (AutoLock)
+                {
+                    if (request.Skip <= 0)
+                    {
+                        _autoSnapshot = Host.Tagger.AutoTaggedList(Plugin.Instance!.Configuration);
+                    }
+
+                    snap = _autoSnapshot;
+                }
+
+                var rows = string.IsNullOrWhiteSpace(request.Holiday) ? snap : snap.Where(a => a.Holiday == request.Holiday).ToList();
+                var take = Math.Clamp(request.Take <= 0 ? 50 : request.Take, 1, 500);
+                return new Dictionary<string, object> { ["Total"] = rows.Count, ["Items"] = rows.Skip(Math.Max(0, request.Skip)).Take(take).ToList() };
+            }
+
             ReviewStatus? status = ReviewStatus.Pending;
             if (!string.IsNullOrWhiteSpace(request.Status))
             {

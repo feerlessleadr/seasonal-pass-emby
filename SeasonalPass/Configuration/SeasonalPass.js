@@ -142,7 +142,7 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
 
             // review
             fillSeg(q('#spReviewStatus'), [
-                { value: 'Pending', label: 'Waiting for review' }, { value: 'Approved', label: 'Approved' }, { value: 'Rejected', label: 'Rejected' }], 'Pending');
+                { value: 'Pending', label: 'Waiting for review' }, { value: 'Approved', label: 'Approved' }, { value: 'Rejected', label: 'Rejected' }, { value: 'Auto', label: 'Auto-tagged' }], 'Pending');
             const again = () => { this.hideUndo(); this.loadReview(); };
             q('#spReviewStatus').addEventListener('change', again);
             q('#spReviewHoliday').addEventListener('change', again);
@@ -484,8 +484,8 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
             v.querySelector('#spStatScan').textContent = never ? 'Never' : (l.Running ? 'Scanning...' : new Date(l.AtUtc).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }));
             v.querySelector('#spStatScanSub').textContent = never ? 'Use "Save and scan now"' : (l.DryRun ? 'Dry run: ' : '') + 'looked at ' + l.Scanned + ' titles';
             // review filter counts
-            const counts = { Pending: s.Pending || 0, Approved: s.Approved || 0, Rejected: s.Rejected || 0 };
-            const names = { Pending: 'Waiting for review', Approved: 'Approved', Rejected: 'Rejected' };
+            const counts = { Pending: s.Pending || 0, Approved: s.Approved || 0, Rejected: s.Rejected || 0, Auto: s.Auto || 0 };
+            const names = { Pending: 'Waiting for review', Approved: 'Approved', Rejected: 'Rejected', Auto: 'Auto-tagged' };
             Array.prototype.forEach.call(v.querySelectorAll('#spReviewStatus button'), (b) => {
                 const k = b.getAttribute('data-value');
                 b.querySelector('.sp-seg-label').textContent = names[k] + ' (' + counts[k] + ')';
@@ -680,9 +680,9 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
             btns.appendChild(el('button', { type: 'button', class: 'sp-linkbtn spRowMore', 'aria-expanded': 'false', 'aria-label': 'Show details for ' + e.Name }, 'Details'));
             const st = this.review.status;
             // In the Approved list there is nothing to approve, and in the Rejected list nothing to reject; either can go back to review.
-            if (st !== 'Pending') { btns.appendChild(el('button', { type: 'button', class: 'sp-linkbtn spRowBack', 'data-key': key, title: 'Put back in the waiting list and look at it again', 'aria-label': 'Put ' + e.Name + ' back in review' }, 'Put back in review')); }
-            if (st !== 'Rejected') { btns.appendChild(el('button', { type: 'button', class: 'sp-rowbtn sp-no spRowNo', 'data-key': key, title: 'Reject', 'aria-label': 'Reject ' + e.Name }, '✕')); }
-            if (st !== 'Approved') { btns.appendChild(el('button', { type: 'button', class: 'sp-rowbtn sp-ok spRowOk', 'data-key': key, title: 'Approve', 'aria-label': 'Approve ' + e.Name }, '✓')); }
+            if (st !== 'Pending' && st !== 'Auto') { btns.appendChild(el('button', { type: 'button', class: 'sp-linkbtn spRowBack', 'data-key': key, title: 'Put back in the waiting list and look at it again', 'aria-label': 'Put ' + e.Name + ' back in review' }, 'Put back in review')); }
+            if (st !== 'Rejected') { btns.appendChild(el('button', { type: 'button', class: 'sp-rowbtn sp-no spRowNo', 'data-key': key, title: st === 'Auto' ? 'Remove this tag' : 'Reject', 'aria-label': (st === 'Auto' ? 'Remove the tag from ' : 'Reject ') + e.Name }, '✕')); }
+            if (st !== 'Approved') { btns.appendChild(el('button', { type: 'button', class: 'sp-rowbtn sp-ok spRowOk', 'data-key': key, title: st === 'Auto' ? 'Keep this tag' : 'Approve', 'aria-label': (st === 'Auto' ? 'Keep the tag on ' : 'Approve ') + e.Name }, '✓')); }
             row.appendChild(btns);
             entry.appendChild(row);
             entry.appendChild(el('div', { class: 'sp-detail' }));
@@ -972,7 +972,7 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
                 const hi = Math.round(u.score * 100);
                 head.appendChild(el('span', { class: 'sp-sub' }, (lo === hi ? lo : lo + '-' + hi) + '% sure'));
                 const btns = el('div', { class: 'sp-rowbtns' });
-                if (status !== 'Pending') { btns.appendChild(el('button', { type: 'button', class: 'sp-btn spGroupBack', title: 'Put all ' + u.items.length + ' episodes back in the waiting list' }, 'Put back in review')); }
+                if (status !== 'Pending' && status !== 'Auto') { btns.appendChild(el('button', { type: 'button', class: 'sp-btn spGroupBack', title: 'Put all ' + u.items.length + ' episodes back in the waiting list' }, 'Put back in review')); }
                 if (status !== 'Rejected') { btns.appendChild(el('button', { type: 'button', class: 'sp-btn spGroupNo', title: 'Reject all ' + u.items.length + ' episodes' }, 'Reject all')); }
                 if (status !== 'Approved') { btns.appendChild(el('button', { type: 'button', class: 'sp-btn sp-primary spGroupOk', title: 'Approve all ' + u.items.length + ' episodes' }, 'Approve all')); }
                 head.appendChild(btns);
@@ -986,7 +986,7 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
             if (units.length === 0) {
                 const empty = el('div', { class: 'sp-empty' });
                 empty.appendChild(el('span', { class: 'sp-emoji', 'aria-hidden': 'true' }, status === 'Pending' ? '✅' : '📭'));
-                empty.appendChild(el('div', {}, status === 'Pending' ? 'Nothing is waiting for review.' : 'Nothing here yet.'));
+                empty.appendChild(el('div', {}, status === 'Pending' ? 'Nothing is waiting for review.' : status === 'Auto' ? 'Nothing has been tagged automatically yet. (A dry run changes no tags, so it lists nothing.)' : 'Nothing here yet.'));
                 box.appendChild(empty);
             }
 
@@ -1029,7 +1029,7 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
             more.hidden = !(n > 0 && n < total);
             more.textContent = 'Select all ' + total;
             v.querySelector('#spReviewPick').disabled = total === 0;
-            v.querySelector('#spReviewBack').hidden = !this.review || this.review.status === 'Pending';
+            v.querySelector('#spReviewBack').hidden = !this.review || this.review.status === 'Pending' || this.review.status === 'Auto';
         }
 
         toggleKeys(keys, on) {
@@ -1041,6 +1041,7 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
         decide(keys, approve) {
             if (!keys || keys.length === 0) { toast({ type: 'info', text: 'Pick at least one title first.' }); return; }
             const before = this.review.status;
+            if (before === 'Auto') { return this.decideAuto(keys, approve); }
             const entries = this.review.all.filter((e) => keys.indexOf(this.reviewKey(e)) >= 0);
             this.post({ Items: keys, Approve: approve }).then((r) => {
                 const gone = new Set(keys);
@@ -1050,6 +1051,25 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
                 this.refreshStatus();
                 this.showUndo((approve ? 'Approved ' : 'Rejected ') + r.Updated + (r.Updated === 1 ? ' title' : ' titles') + '. Tags change on the next scan.', keys, before, entries);
             }).catch(() => toast({ type: 'error', text: 'The choice was not saved.' }));
+        }
+
+        // Spot-checking the automatic tags: rejecting takes the tag off straight away (a re-scan applies it); approving keeps it
+        // for good and moves the title to the Approved list, where Put back in review undoes it.
+        decideAuto(keys, approve) {
+            this.hideUndo();
+            const n = keys.length;
+            const plural = n + (n === 1 ? ' tag' : ' tags');
+            return this.post({ Items: keys, Approve: approve })
+                .then(() => (approve ? null : this.post({ Items: keys, Reset: false }, 'SeasonalPass/Review/Rescan')))
+                .then((r) => {
+                    const text = approve
+                        ? 'Kept ' + plural + '. They are now in the Approved list and stay even if the rules change. Put back in review undoes it.'
+                        : (r && r.Busy ? 'Rejected ' + plural + '. A full scan is running, so the tags come off after it.' : 'Rejected ' + plural + '; never tagged again.' + this.tagSummary(r));
+                    toast({ type: 'info', text: text });
+                    this.sel = new Set();
+                    this.loadReview(true);
+                    this.refreshStatus();
+                }).catch(() => toast({ type: 'error', text: 'The choice was not saved.' }));
         }
 
         post(body, path) {

@@ -203,6 +203,64 @@ namespace SeasonalPass.Services
             }
         }
 
+        /// <summary>A holiday tag the plugin added on its own (no decision from the owner), shaped like a review entry.</summary>
+        public sealed record AutoTagged(long ItemId, string Holiday, string Type, string Name, string? SeriesName, double Score, List<string> Reasons, string Status);
+
+        private IEnumerable<(long ItemId, string Holiday)> AutoTaggedKeys(PluginConfiguration cfg)
+        {
+            var keys = cfg.Holidays.Where(h => Classifier.KnownHolidays.Contains(h.Key)).Select(h => (h.Key, Tag: TagNames.Holiday(cfg.TagPrefix, h.Key))).ToList();
+            foreach (var (itemId, owned) in _ledger.Items())
+            {
+                foreach (var (key, tag) in keys)
+                {
+                    if (!owned.Contains(tag, StringComparer.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    var status = _queue.Find(itemId, key)?.Status;
+                    if (status != ReviewStatus.Approved && status != ReviewStatus.Rejected)
+                    {
+                        yield return (itemId, key);
+                    }
+                }
+            }
+        }
+
+        /// <summary>How many holiday tags the plugin added without a decision from the owner (cheap: no library lookups).</summary>
+        public int AutoTaggedCount(PluginConfiguration cfg) => AutoTaggedKeys(cfg).Count();
+
+        /// <summary>The holiday tags the plugin added without a decision from the owner, best score first. Reads each title from the library.</summary>
+        public List<AutoTagged> AutoTaggedList(PluginConfiguration cfg)
+        {
+            var holidays = cfg.Holidays.Where(h => Classifier.KnownHolidays.Contains(h.Key)).ToList();
+            var result = new List<AutoTagged>();
+            foreach (var group in AutoTaggedKeys(cfg).GroupBy(k => k.ItemId))
+            {
+                var item = _library.GetItemById(group.Key);
+                if (item is not (MediaBrowser.Controller.Entities.Movies.Movie or Episode))
+                {
+                    continue;
+                }
+
+                var facts = BuildFacts(item, null, true);
+                var all = new Dictionary<string, Classification>();
+                foreach (var h in holidays)
+                {
+                    all[h.Key] = Classifier.Classify(facts, h.Key, airWindow: h.Window);
+                }
+
+                var scored = Classifier.BestFit(all);
+                foreach (var (_, holiday) in group)
+                {
+                    var c = scored[holiday];
+                    result.Add(new AutoTagged(group.Key, holiday, facts.Type, facts.Name, facts.SeriesName, c.Score, c.Reasons.ToList(), "Auto"));
+                }
+            }
+
+            return result.OrderByDescending(r => r.Score).ThenBy(r => r.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
         private ItemFacts BuildFacts(BaseItem item, ScanReport? report, bool cacheOnly)
         {
             return new ItemFacts(

@@ -151,6 +151,7 @@ Titles the plugin is not sure about. Open **Waiting for review**, **Approved** o
   triggering words marked, plus an **Open in Emby** link. **Expand all details** opens every row.
 - **Holiday tags on this title:** the details list every enabled holiday for the title, with its state (sure match and tagged, waiting, approved, rejected, no match, or a tag added by hand that is left alone) and a button for each: **Don't tag**, **Tag it**, **Put back in review**. A title that is a sure match for two holidays shows both, and each can be rejected on its own.
 - **Move to another holiday:** for a title listed under the wrong holiday, **Move** takes it off that holiday and puts it under another (only holidays that are turned on). It is in the details panel for one title and in the top bar for the selection. Moving also re-scans the title so the tags change at once.
+- **Auto-tagged:** the fourth list shows titles the plugin tagged on its own, so you can spot-check them. The cross takes the tag off at once; the tick keeps it for good (it moves to Approved). Details, the holiday block and Move work as in the other lists. A dry run tags nothing, so the list is empty until the dry run is off.
 - **Hide evidence / Show evidence:** the "Why" line (reasons and confidence) is on by default and can be hidden.
 - **Put back in review:** in the Approved and Rejected lists, clears a decision and looks at the title again straight
   away. A title the rules now settle (a clear match, or no longer a match) does not return to the waiting list.

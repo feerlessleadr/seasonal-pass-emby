@@ -77,7 +77,7 @@ window.ApiClient = {
   getJSON: function (url) {
     urls.push(url);
     if (url.indexOf('Localization/ParentalRatings') === 0) { return Promise.resolve([{ Name: 'R', Value: 9 }, { Name: 'PG', Value: 5 }, { Name: 'TV-PG', Value: 5 }, { Name: 'G', Value: 1 }, { Name: 'PG', Value: 5 }]); }
-    if (url.indexOf('SeasonalPass/Status') === 0) { return Promise.resolve({ DryRun: true, Today: '2026-12-14', Pending: 3, Approved: 1, Rejected: 0,
+    if (url.indexOf('SeasonalPass/Status') === 0) { return Promise.resolve({ DryRun: true, Today: '2026-12-14', Pending: 3, Approved: 1, Rejected: 0, Auto: 5,
       Holidays: [
         { Key: 'christmas', Active: true, Start: '2026-12-01', End: '2026-12-31', Tagged: 12 },
         { Key: 'halloween', Active: false, Start: '2027-10-01', End: '2027-10-31', Tagged: 7 },
@@ -434,6 +434,26 @@ window.define = function (deps, factory) {
   }).then(function () {
     var n = posts.length, a = posts[n - 3], b = posts[n - 2];
     check('the bar moves every selected title in one go', a.body.Approve === false && a.body.Items.join() === '201:christmas,202:christmas' && b.body.Approve === true && b.body.Items.join() === '201:halloween,202:halloween', JSON.stringify([a, b]));
+    // ---- the Auto-tagged list: spot-check what was tagged without asking ----
+    check('the status control has an Auto-tagged list with its count', /Auto-tagged \(5\)/.test(text('#spReviewStatus')), text('#spReviewStatus'));
+    q('#spReviewHoliday').value = ''; q('#spReviewStatus button[data-value="Auto"]').click();
+    return wait(80);
+  }).then(function () {
+    check('the Auto-tagged list asks the server for Auto', /Status=Auto/.test(urls[urls.length - 1]) && q('#spReviewStatus').getAttribute('data-value') === 'Auto', urls[urls.length - 1]);
+    check('its rows can be rejected or kept, but not put back in review', qa('.spRowNo').length > 0 && qa('.spRowOk').length > 0 && qa('.spRowBack').length === 0 && q('#spReviewBack').hidden === true, qa('.spRowBack').length);
+    check('the buttons say what they do to the tag', qa('.spRowNo')[0].getAttribute('title') === 'Remove this tag' && qa('.spRowOk')[0].getAttribute('title') === 'Keep this tag', qa('.spRowNo')[0].getAttribute('title'));
+    var autoNo = qa('.spRowNo')[0].getAttribute('data-key');
+    qa('.spRowNo')[0].click();
+    return wait(100).then(function () { return autoNo; });
+  }).then(function (autoNo) {
+    var n = posts.length, d = posts[n - 2], r = posts[n - 1];
+    check('rejecting an auto-tagged title records it and takes the tag off straight away', d.body.Approve === false && d.body.Items.join() === autoNo && /Review\/Rescan/.test(r.url) && r.body.Items.join() === autoNo && /Rejected 1 tag; never tagged again/.test(toasts[toasts.length - 1]) && q('#spReviewUndo').hidden === true, JSON.stringify([d, r]) + toasts[toasts.length - 1]);
+    var autoOk = qa('.spRowOk')[0].getAttribute('data-key'), before = posts.length;
+    qa('.spRowOk')[0].click();
+    return wait(100).then(function () { return [autoOk, before]; });
+  }).then(function (x) {
+    var d = posts[x[1]];
+    check('keeping an auto-tagged title approves it without touching the tag', posts.length === x[1] + 1 && d.body.Approve === true && d.body.Items.join() === x[0] && /Kept 1 tag/.test(toasts[toasts.length - 1]), JSON.stringify(posts.slice(x[1])));
     // ---- settings round trip ----
     q('#spDryRun').click();
     check('turning dry run off turns the banner to live', q('#spBanner').getAttribute('data-mode') === 'live' && /Live/.test(text('#spBannerTitle')), text('#spBannerTitle'));
