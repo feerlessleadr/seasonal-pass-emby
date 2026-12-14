@@ -1,0 +1,104 @@
+name: Release plugin
+
+# Builds SeasonalPass.dll and publishes it as a GitHub Release when you push a version tag such as v0.5.0.0.
+# The tag must equal "v" + the plugin's AssemblyVersion, which is the <Version> in SeasonalPass/SeasonalPass.csproj plus ".0".
+# The release text is docs/releases/<tag>.md when that file exists (otherwise GitHub writes a change list).
+# You can also start it by hand (Actions tab -> Release plugin -> Run workflow) as a dry run: it builds the DLL and keeps
+# it as a downloadable workflow artifact, but publishes nothing.
+on:
+  push:
+    tags:
+      - 'v[0-9]*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # The plugin compiles against three of Emby Server's own DLLs, which are not in this repo. The build downloads them from
+  # Emby's public release of this exact version and refuses to continue unless the file matches this SHA-256.
+  # To move to a newer Emby version: change all three values together and check the build and the tests still pass.
+  EMBY_VERSION: 4.10.1.0
+  EMBY_ARCHIVE: emby-server-freebsd13_4.10.1.0_amd64.tar.xz
+  EMBY_ARCHIVE_SHA256: 97dc0ca0f88ab3283871186b73b33372262c3104f81f9880605e6786c6075093
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write # only needed to create the GitHub Release
+      id-token: write # lets the build prove where the DLL came from (see the attest step)
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check that the tag matches the plugin version
+        if: github.ref_type == 'tag'
+        run: |
+          version="$(sed -n 's|.*<Version Condition="[^"]*">\([0-9.]*\)</Version>.*|\1|p' SeasonalPass/SeasonalPass.csproj | head -n 1)"
+          if [ -z "${version}" ]; then
+            echo "::error::Could not read <Version> from SeasonalPass/SeasonalPass.csproj."
+            exit 1
+          fi
+          if [ "${GITHUB_REF_NAME}" != "v${version}.0" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match the plugin version v${version}.0. Bump the version, commit, then tag again."
+            exit 1
+          fi
+
+      - name: Run the unit tests
+        run: dotnet test SeasonalPass.Tests
+
+      - name: Get the Emby Server DLLs the plugin compiles against
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "${RUNNER_TEMP}/emby"
+          cd "${RUNNER_TEMP}/emby"
+          gh release download "${EMBY_VERSION}" --repo MediaBrowser/Emby.Releases --pattern "${EMBY_ARCHIVE}"
+          echo "${EMBY_ARCHIVE_SHA256}  ${EMBY_ARCHIVE}" | sha256sum --check -
+          tar -xJf "${EMBY_ARCHIVE}" system/MediaBrowser.Common.dll system/MediaBrowser.Controller.dll system/MediaBrowser.Model.dll
+          ls -l system
+
+      - name: Build
+        run: dotnet build SeasonalPass -c Release "-p:EmbySystemDir=${RUNNER_TEMP}/emby/system"
+
+      - name: Name the DLL and write its checksum
+        run: |
+          mkdir -p dist
+          cp SeasonalPass/bin/Release/net8.0/SeasonalPass.dll dist/SeasonalPass.dll
+          (cd dist && sha256sum SeasonalPass.dll > SeasonalPass.dll.sha256)
+          cat dist/SeasonalPass.dll.sha256
+
+      - name: Attest where the DLL came from
+        # Signed proof that this exact file was built from this repository by this workflow. Verify a download with:
+        #   gh attestation verify SeasonalPass.dll --repo feerlessleadr/seasonal-pass-emby
+        if: github.ref_type == 'tag'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/SeasonalPass.dll
+
+      - name: Publish the GitHub Release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Safe to re-run: if a release for this tag already exists, leave it alone instead of failing.
+          if gh release view "${GITHUB_REF_NAME}" > /dev/null 2>&1; then
+            echo "A release for ${GITHUB_REF_NAME} already exists; not creating another one."
+          else
+            notes="docs/releases/${GITHUB_REF_NAME}.md"
+            if [ -f "$notes" ]; then
+              gh release create "${GITHUB_REF_NAME}" dist/* --title "Seasonal Pass ${GITHUB_REF_NAME}" --notes-file "$notes"
+            else
+              gh release create "${GITHUB_REF_NAME}" dist/* --title "Seasonal Pass ${GITHUB_REF_NAME}" --generate-notes
+            fi
+          fi
+
+      - name: Keep the DLL as a workflow artifact (manual dry runs)
+        if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: plugin-dll
+          path: dist/*
+          retention-days: 14
