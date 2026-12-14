@@ -56,6 +56,13 @@ namespace SeasonalPass.Services
         public bool Reset { get; set; }
     }
 
+    [Authenticated(Roles = "Admin")]
+    [Route("/SeasonalPass/Review/Holidays", "GET", Summary = "Every holiday tag for the given titles (Ids: comma separated, at most 100): what the rules say and what was decided.")]
+    public class HolidayTagsRequest : IReturn<object>
+    {
+        public string? Ids { get; set; }
+    }
+
     public class SeasonalPassApiService : IService
     {
         private static SeasonalPassHost Host => SeasonalPassHost.Instance ?? throw new InvalidOperationException("Seasonal Pass is not running yet");
@@ -113,6 +120,20 @@ namespace SeasonalPass.Services
             return new Dictionary<string, object> { ["Total"] = total, ["Items"] = items };
         }
 
+        public object Get(HolidayTagsRequest request)
+        {
+            var cfg = Plugin.Instance!.Configuration;
+            var result = new Dictionary<string, object?>();
+            var ids = (request.Ids ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(s => long.TryParse(s, out var id) ? id : 0).Where(id => id != 0).Distinct().Take(100);
+            foreach (var id in ids)
+            {
+                result[id.ToString()] = Host.Tagger.HolidayViews(cfg, id);
+            }
+
+            return result;
+        }
+
         private static List<(long, string)> ParseItems(string[]? items)
         {
             var parsed = new List<(long, string)>();
@@ -161,7 +182,7 @@ namespace SeasonalPass.Services
         {
             var parsed = ParseItems(request.Items);
 
-            var updated = request.Reset ? Host.Tagger.Undecide(parsed) : Host.Tagger.Decide(parsed, request.Approve);
+            var updated = request.Reset ? Host.Tagger.Undecide(parsed) : Host.Tagger.Decide(Plugin.Instance!.Configuration, parsed, request.Approve);
             return new Dictionary<string, object> { ["Updated"] = updated };
         }
     }

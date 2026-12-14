@@ -203,17 +203,65 @@ namespace SeasonalPass.Services
             }
         }
 
-        private void HandleItem(BaseItem item, List<Holiday> holidays, PluginConfiguration cfg, int? maxLevel, ScanReport report)
+        private ItemFacts BuildFacts(BaseItem item, ScanReport? report, bool cacheOnly)
         {
-            var genres = item.Genres ?? Array.Empty<string>();
-            var facts = new ItemFacts(
+            return new ItemFacts(
                 item.GetType().Name,
                 item.Name ?? string.Empty,
                 (item as IHasSeriesName)?.SeriesName,
                 item.Overview,
-                genres,
+                item.Genres ?? Array.Empty<string>(),
                 item.PremiereDate?.DateTime,
-                item is MediaBrowser.Controller.Entities.Movies.Movie ? Keywords(item, report) : null);
+                item is MediaBrowser.Controller.Entities.Movies.Movie ? Keywords(item, report, cacheOnly) : null);
+        }
+
+        /// <summary>One holiday's tag on one title, as the Review tab shows it.</summary>
+        public sealed record HolidayView(string Key, string State, double Score, List<string> Reasons, bool HasTag, bool Ours);
+
+        /// <summary>
+        /// Every enabled holiday for one title: what the rules say, what you decided, and whether the tag is on.
+        /// Null when Emby no longer has the title. Uses only cached TMDb keywords (no network).
+        /// </summary>
+        public List<HolidayView>? HolidayViews(PluginConfiguration cfg, long itemId)
+        {
+            var item = _library.GetItemById(itemId);
+            if (item is not (MediaBrowser.Controller.Entities.Movies.Movie or Episode))
+            {
+                return null;
+            }
+
+            var holidays = cfg.Holidays.Where(h => h.Enabled && Classifier.KnownHolidays.Contains(h.Key)).ToList();
+            var facts = BuildFacts(item, null, true);
+            var all = new Dictionary<string, Classification>();
+            foreach (var h in holidays)
+            {
+                all[h.Key] = Classifier.Classify(facts, h.Key, airWindow: h.Window);
+            }
+
+            var scored = Classifier.BestFit(all);
+            var tags = item.Tags ?? Array.Empty<string>();
+            var result = new List<HolidayView>();
+            foreach (var h in holidays)
+            {
+                var tag = TagNames.Holiday(cfg.TagPrefix, h.Key);
+                var has = tags.Contains(tag, StringComparer.OrdinalIgnoreCase);
+                var ours = _ledger.Owns(itemId, tag);
+                var entry = _queue.Find(itemId, h.Key);
+                var c = scored[h.Key];
+                // a decided entry keeps the evidence it was made with; otherwise show what the rules see now
+                var decided = entry != null && entry.Status != ReviewStatus.Pending;
+                var reasons = decided && entry!.Reasons.Count > 0 ? entry.Reasons : c.Reasons.ToList();
+                var score = decided ? entry!.Score : c.Score;
+                result.Add(new HolidayView(h.Key, HolidayStates.StateOf(entry?.Status, has, ours, c.Decision), score, reasons, has, ours));
+            }
+
+            return result;
+        }
+
+        private void HandleItem(BaseItem item, List<Holiday> holidays, PluginConfiguration cfg, int? maxLevel, ScanReport report)
+        {
+            var facts = BuildFacts(item, report, false);
+            var genres = facts.Genres;
 
             var familyOk = FamilyRule.IsFamilyFriendly(item.GetInheritedParentalRatingValue(), maxLevel, cfg.UnratedIsFamily, genres, cfg.ExcludeHorrorFromFamily);
             var tags = item.Tags ?? Array.Empty<string>();
@@ -271,9 +319,9 @@ namespace SeasonalPass.Services
         }
 
         /// <summary>TMDb keywords for a movie, from the cache or from TMDb. Null when unavailable; never throws for a bad lookup.</summary>
-        private IReadOnlyList<string>? Keywords(BaseItem item, ScanReport report)
+        private IReadOnlyList<string>? Keywords(BaseItem item, ScanReport? report, bool cacheOnly = false)
         {
-            if (_tmdb == null || _tmdbRejected)
+            if (!cacheOnly && (_tmdb == null || _tmdbRejected))
             {
                 return null;
             }
@@ -287,8 +335,17 @@ namespace SeasonalPass.Services
             var cached = _keywords.Get(id, DateTime.UtcNow);
             if (cached != null)
             {
-                report.TmdbFromCache++;
+                if (report != null)
+                {
+                    report.TmdbFromCache++;
+                }
+
                 return cached;
+            }
+
+            if (cacheOnly || report == null || _tmdb == null)
+            {
+                return null;
             }
 
             try
@@ -408,12 +465,69 @@ namespace SeasonalPass.Services
             }
         }
 
-        /// <summary>Applies the owner's approve/reject choice to the queue; tags follow on the next scan.</summary>
-        public int Decide(IEnumerable<(long ItemId, string Holiday)> items, bool approve)
+        /// <summary>
+        /// Applies the owner's approve/reject choice to the queue; tags follow when the title is looked at again.
+        /// A title with no entry yet (a sure match tagged without review, or a holiday nothing matched) gets one, so it can be
+        /// rejected or added by hand. Only movies and episodes, and only holidays the classifier knows.
+        /// </summary>
+        public int Decide(PluginConfiguration cfg, IEnumerable<(long ItemId, string Holiday)> items, bool approve)
         {
-            var n = items.Count(i => _queue.Decide(i.ItemId, i.Holiday, approve));
+            var n = 0;
+            foreach (var (itemId, holiday) in items)
+            {
+                if (_queue.Find(itemId, holiday) == null && !CreateEntry(cfg, itemId, holiday, approve))
+                {
+                    continue;
+                }
+
+                if (_queue.Decide(itemId, holiday, approve))
+                {
+                    n++;
+                    // an entry you made yourself keeps saying what you last did to it
+                    var e = _queue.Find(itemId, holiday);
+                    if (e != null && e.Reasons.RemoveAll(r => r == AddedByYou || r == RejectedByYou) > 0)
+                    {
+                        e.Reasons.Add(approve ? AddedByYou : RejectedByYou);
+                    }
+                }
+            }
+
             _queue.Save();
             return n;
+        }
+
+        private const string AddedByYou = "added by you";
+        private const string RejectedByYou = "rejected by you";
+
+        private bool CreateEntry(PluginConfiguration cfg, long itemId, string holiday, bool approve)
+        {
+            if (!Classifier.KnownHolidays.Contains(holiday))
+            {
+                return false;
+            }
+
+            var item = _library.GetItemById(itemId);
+            if (item is not (MediaBrowser.Controller.Entities.Movies.Movie or Episode))
+            {
+                return false;
+            }
+
+            var facts = BuildFacts(item, null, true);
+            var window = cfg.Holidays.FirstOrDefault(h => h.Key == holiday)?.Window;
+            var c = Classifier.Classify(facts, holiday, airWindow: window);
+            var reasons = c.Reasons.ToList();
+            reasons.Add(approve ? AddedByYou : RejectedByYou);
+            _queue.Upsert(new ReviewEntry
+            {
+                ItemId = itemId,
+                Holiday = holiday,
+                Type = facts.Type,
+                Name = facts.Name,
+                SeriesName = facts.SeriesName,
+                Score = c.Score,
+                Reasons = reasons,
+            });
+            return true;
         }
 
         /// <summary>Takes decisions back: the entries return to the waiting list (until the rules are applied to them again).</summary>

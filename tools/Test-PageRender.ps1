@@ -59,7 +59,7 @@ var QUEUE = [
   { ItemId: 103, Holiday: 'christmas', Type: 'Movie', Name: 'Santa Buddies', Score: 0.6, Reasons: ['title: related term'] }];
 [1, 2, 3, 4, 5, 6].forEach(function (n) { QUEUE.push({ ItemId: 200 + n, Holiday: 'christmas', Type: 'Episode', Name: 'Carol ep ' + n, SeriesName: 'Carol Show', Score: 1 - n * 0.05, Reasons: ['title: christmas'] }); });
 for (var f = 1; f <= 30; f++) { QUEUE.push({ ItemId: 300 + f, Holiday: 'thanksgiving', Type: 'Movie', Name: 'Filler ' + (f < 10 ? '0' : '') + f, Score: 0.3, Reasons: ['overview: related term'] }); }
-var saved = null, posts = [], urls = [], toasts = [], detailUrls = [];
+var saved = null, posts = [], urls = [], toasts = [], detailUrls = [], holidayUrls = [];
 window.ApiClient = {
   getUrl: function (name, params) { return name + (params ? '?' + Object.keys(params).map(function (k) { return k + '=' + params[k]; }).join('&') : ''); },
   getPluginConfiguration: function () { return Promise.resolve(JSON.parse(JSON.stringify(CONFIG))); },
@@ -93,6 +93,18 @@ window.ApiClient = {
         got.push({ Id: id, Name: 'X', Overview: 'A ghost story with <b>markup</b> and a Ghost party.', PremiereDate: '2004-10-12T00:00:00.0000000Z', ParentIndexNumber: 3, IndexNumber: 4, ImageTags: { Primary: 'abc' } });
       });
       return Promise.resolve({ Items: got, TotalRecordCount: got.length });
+    }
+    if (url.indexOf('SeasonalPass/Review/Holidays') === 0) {
+      holidayUrls.push(url);
+      var hids = (/Ids=([\d,]+)/.exec(url) || [0, ''])[1].split(',');
+      var hres = {};
+      hids.forEach(function (id) {
+        if (id === '103') { hres[id] = null; return; }
+        if (id === '101') { hres[id] = [{ Key: 'christmas', State: 'Waiting', Score: 0.35, Reasons: ['overview: related term ("ghost")'], HasTag: false, Ours: false }, { Key: 'halloween', State: 'Tagged', Score: 0.9, Reasons: ['title: strong term'], HasTag: true, Ours: true }]; return; }
+        if (id === '102') { hres[id] = [{ Key: 'christmas', State: 'Manual', Score: 0, Reasons: [], HasTag: true, Ours: false }, { Key: 'halloween', State: 'Approved', Score: 0.6, Reasons: ['added by you'], HasTag: true, Ours: true }]; return; }
+        hres[id] = [{ Key: 'christmas', State: 'Waiting', Score: 0.5, Reasons: [], HasTag: false, Ours: false }, { Key: 'halloween', State: 'NoMatch', Score: 0, Reasons: [], HasTag: false, Ours: false }];
+      });
+      return Promise.resolve(hres);
     }
     if (url.indexOf('SeasonalPass/Review') === 0) {
       var skip = parseInt((/Skip=(\d+)/.exec(url) || [0, 0])[1], 10);
@@ -238,6 +250,16 @@ window.define = function (deps, factory) {
     check('hiding closes just that row', en.getAttribute('data-open') === 'false' && en.querySelector('.spRowMore').textContent === 'Details', '');
     en.querySelector('.spRowMore').click();
     check('opening it again uses what was already loaded', detailUrls.length === 1 && en.querySelector('.sp-detail img') !== null, detailUrls.length);
+    // every holiday tag on the title, not just the one it is listed under
+    var hrows = en.querySelectorAll('.sp-hol-row');
+    check('opening a row asks once for that title\'s holiday tags', holidayUrls.length === 1 && /Ids=101$/.test(holidayUrls[0]), holidayUrls.join('|'));
+    check('the details list both holidays, naming them', hrows.length === 2 && /Christmas/.test(hrows[0].textContent) && /Halloween/.test(hrows[1].textContent), en.querySelector('.sp-hol').textContent);
+    check('the holiday the row is listed under is marked', hrows[0].getAttribute('data-this') === 'true' && hrows[1].getAttribute('data-this') === 'false', '');
+    check('a sure match that already carries its tag can be rejected on its own', /Tagged: a sure match \(90% sure\)/.test(hrows[1].textContent) && hrows[1].querySelector('.spHolNo') !== null && hrows[1].querySelector('.spHolOk') === null && hrows[1].querySelector('.spHolNo').getAttribute('data-holiday') === 'halloween' && hrows[1].querySelector('.spHolNo').getAttribute('data-id') === '101', hrows[1].textContent);
+    check('a maybe can be rejected or tagged', /Waiting for your review \(35% sure\)/.test(hrows[0].textContent) && hrows[0].querySelector('.spHolNo') !== null && hrows[0].querySelector('.spHolOk') !== null && hrows[0].querySelector('.spHolBack') === null, hrows[0].textContent);
+    var mv = en.querySelector('.sp-hol-move');
+    check('the details offer to move the title to another enabled holiday, not the same one and not a turned-off one', mv && mv.querySelectorAll('option').length === 1 && mv.querySelector('option').value === 'halloween' && mv.querySelector('.spMoveOne').getAttribute('data-key') === '101:christmas', mv ? mv.textContent : 'none');
+    check('the bar offers the same holidays', qa('#spReviewMoveTo option').length === 2 && qa('#spReviewMoveTo option')[1].value === 'halloween' && !/Thanksgiving/.test(text('#spReviewMoveTo')), text('#spReviewMoveTo'));
     check('a waiting row has no put-back button and the put-back bar button is hidden', qa('.spRowBack').length === 0 && q('#spReviewBack').hidden === true, '');
     en.querySelector('.spRescanOne').click();
     var rp = posts[posts.length - 1];
@@ -249,6 +271,10 @@ window.define = function (deps, factory) {
     var by = function (key) { var r = null; [].forEach.call(qa('.sp-review-entry'), function (x) { if (x.getAttribute('data-key') === key) { r = x; } }); return r; };
     check('a title with no picture and no overview says so', /No picture/.test(by('102:halloween').textContent) && /no overview/.test(by('102:halloween').textContent) && /Year 1990/.test(by('102:halloween').textContent), by('102:halloween').textContent);
     check('a title Emby no longer has says so', /no longer has this title/.test(by('103:christmas').textContent), by('103:christmas').textContent);
+    check('a title Emby no longer has shows no holiday block', by('103:christmas').querySelector('.sp-hol') === null, '');
+    var h102 = by('102:halloween').querySelectorAll('.sp-hol-row');
+    check('a tag added by hand is left alone: no buttons', /leaves it alone/i.test(h102[0].textContent) && h102[0].querySelectorAll('button').length === 0, h102[0].textContent);
+    check('an approved holiday can be rejected or put back, not approved again', /Approved by you\. Tagged\./.test(h102[1].textContent) && h102[1].querySelector('.spHolNo') !== null && h102[1].querySelector('.spHolBack') !== null && h102[1].querySelector('.spHolOk') === null, h102[1].textContent);
     check('rows in a closed series are not loaded yet', !/Ids=[\d,]*20[1-6]/.test(detailUrls.join('|')), detailUrls.join('|'));
     q('.spGroupToggle').click();
     check('opening a series loads its episodes', detailUrls.length === 3 && /Ids=201,202,203,204,205,206/.test(detailUrls[2]), detailUrls.join('|'));
@@ -365,6 +391,38 @@ window.define = function (deps, factory) {
     return wait(60);
   }).then(function () {
     check('later titles do not move either', order() === '9004', order());
+    // ---- holiday tags: reject one, tag one, put one back, and move ----
+    page.holidayAction('101', 'halloween', 'no');
+    return wait(80);
+  }).then(function () {
+    var n = posts.length, d = posts[n - 2], r = posts[n - 1];
+    check('Don\'t tag rejects just that holiday, then looks at the title again', d && /Review\/Decide/.test(d.url) && d.body.Approve === false && d.body.Items.join() === '101:halloween' && /Review\/Rescan/.test(r.url) && r.body.Items.join() === '101:halloween' && r.body.Reset === false, JSON.stringify([d, r]));
+    check('the owner is told which holiday was dropped', /Will not tag it as Halloween/.test(toasts[toasts.length - 1]) && /Dry run/.test(toasts[toasts.length - 1]), toasts[toasts.length - 1]);
+    page.holidayAction('101', 'christmas', 'ok');
+    return wait(80);
+  }).then(function () {
+    var n = posts.length, d = posts[n - 2], r = posts[n - 1];
+    check('Tag it approves that holiday even though the title had no entry for it', d.body.Approve === true && d.body.Items.join() === '101:christmas' && /Review\/Rescan/.test(r.url), JSON.stringify([d, r]));
+    page.holidayAction('101', 'christmas', 'back');
+    return wait(80);
+  }).then(function () {
+    var n = posts.length, r = posts[n - 1];
+    check('Put back clears the decision and looks again, with no decide call of its own', /Review\/Rescan/.test(r.url) && r.body.Reset === true && r.body.Items.join() === '101:christmas' && /Review\/Rescan/.test(posts[n - 2].url), JSON.stringify(posts.slice(-2)));
+    page.moveHoliday(['101:christmas', '102:halloween'], 'halloween');
+    return wait(80);
+  }).then(function () {
+    var n = posts.length, a = posts[n - 3], b = posts[n - 2], r = posts[n - 1];
+    check('Move rejects the old holiday and approves the new one only for titles not already under it', a.body.Approve === false && a.body.Items.join() === '101:christmas' && b.body.Approve === true && b.body.Items.join() === '101:halloween' && /Review\/Rescan/.test(r.url) && r.body.Items.join() === '101:halloween', JSON.stringify([a, b, r]));
+    check('the owner is told what moved', /Moved 1 title to Halloween/.test(toasts[toasts.length - 1]), toasts[toasts.length - 1]);
+    var before = posts.length;
+    page.moveHoliday(['102:halloween'], 'halloween');
+    check('moving to the holiday a title is already under does nothing', posts.length === before && /already under/.test(toasts[toasts.length - 1]), toasts[toasts.length - 1]);
+    q('#spReviewMoveTo').value = 'halloween'; page.sel = new Set(['201:christmas', '202:christmas']); page.updateSelection();
+    click('#spReviewMove');
+    return wait(80);
+  }).then(function () {
+    var n = posts.length, a = posts[n - 3], b = posts[n - 2];
+    check('the bar moves every selected title in one go', a.body.Approve === false && a.body.Items.join() === '201:christmas,202:christmas' && b.body.Approve === true && b.body.Items.join() === '201:halloween,202:halloween', JSON.stringify([a, b]));
     // ---- settings round trip ----
     q('#spDryRun').click();
     check('turning dry run off turns the banner to live', q('#spBanner').getAttribute('data-mode') === 'live' && /Live/.test(text('#spBannerTitle')), text('#spBannerTitle'));

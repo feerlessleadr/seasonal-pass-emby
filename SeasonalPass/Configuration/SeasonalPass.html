@@ -175,6 +175,14 @@
                 .sp-detail-overview { margin: 0 0 .7em; line-height: 1.5; overflow-wrap: anywhere; }
                 .sp-detail mark { background: hsla(45, 100%, 50%, .45); color: inherit; border-radius: 3px; padding: 0 .15em; }
                 .sp-detail-link { color: var(--sp-accent); font-weight: 600; font-size: .9em; }
+                .sp-hol { margin: .9em 0 .2em; border-top: 1px solid hsla(0, 0%, 50%, .25); padding-top: .7em; }
+                .sp-hol-head { font-weight: 600; margin-bottom: .4em; }
+                .sp-hol-row { display: flex; gap: .6em; align-items: center; flex-wrap: wrap; padding: .3em .5em; border-radius: 6px; }
+                .sp-hol-row[data-this="true"] { background: hsla(0, 0%, 50%, .12); }
+                .sp-hol-name { font-weight: 600; min-width: 7em; }
+                .sp-hol-state { flex: 1; min-width: 12em; opacity: var(--sp-dim); }
+                .sp-hol-move { display: flex; gap: .5em; align-items: center; flex-wrap: wrap; margin-top: .6em; }
+                .sp-hol-move .sp-sub { margin: 0; }
                 .sp-pick .sp-input { width: auto; min-width: 8em; }
                 .sp-pick .sp-sub { margin: 0; white-space: nowrap; }
                 .sp-pager { display: flex; align-items: center; gap: .6em; margin: .6em 0; }
@@ -337,6 +345,9 @@
                         <button type="button" class="sp-btn" id="spReviewSelectAll" hidden>Select all</button>
                         <button type="button" class="sp-btn" id="spReviewRescan" title="Look at the selected titles again with the current rules">Re-scan selected</button>
                         <button type="button" class="sp-btn" id="spReviewBack" title="Clear the approve or reject and look at the selected titles again" hidden>Put back in review</button>
+                        <label class="sp-sub" for="spReviewMoveTo">Wrong holiday?</label>
+                        <select class="sp-input" id="spReviewMoveTo" aria-label="Holiday to move the selected titles to"></select>
+                        <button type="button" class="sp-btn" id="spReviewMove" title="Take the selected titles off their current holiday and put them under the one chosen">Move</button>
                         <button type="button" class="sp-btn" id="spReviewClear">Clear</button>
                         <button type="button" class="sp-btn" id="spReviewReject">Reject selected</button>
                         <button type="button" class="sp-btn sp-primary" id="spReviewApprove">Approve selected</button>

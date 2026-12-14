@@ -4,6 +4,7 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
     const pluginId = 'c23ebe2c-4898-4d05-812e-63ab06f11886';
     const REVIEW_UNITS = 25;   // series groups and single titles shown per page
     const REVIEW_FETCH = 500;  // most the server sends in one request
+    const KNOWN_HOLIDAYS = ['christmas', 'halloween', 'thanksgiving']; // the holidays the rules know how to recognise
     const ICONS = { christmas: '🎄', halloween: '🎃', thanksgiving: '🦃', easter: '🐣', valentines: '💝' };
     const LAYOUT_HINT = {
         TwoRows: 'Movies and Episodes each get their own row.',
@@ -126,6 +127,9 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
             this.detailCache = {};         // ItemId -> Emby item, or null when Emby no longer has it
             this.detailPending = {};
             this.detailFailed = false;
+            this.holidayCache = {};        // ItemId -> every holiday tag for that title (null when Emby no longer has it)
+            this.holidayPending = {};
+            this.holidayFailed = false;
             this.undo = null;
             const q = (s) => view.querySelector(s);
 
@@ -149,6 +153,7 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
             q('#spReviewReject').addEventListener('click', () => this.decide(Array.from(this.sel), false));
             q('#spReviewRescan').addEventListener('click', () => this.rescan(Array.from(this.sel), false));
             q('#spReviewBack').addEventListener('click', () => this.rescan(Array.from(this.sel), true));
+            q('#spReviewMove').addEventListener('click', () => this.moveHoliday(Array.from(this.sel), q('#spReviewMoveTo').value));
             q('#spReviewClear').addEventListener('click', () => { this.sel = new Set(); this.updateSelection(); });
             q('#spReviewSelectAll').addEventListener('click', () => { this.sel = new Set(this.review.all.map((e) => this.reviewKey(e))); this.updateSelection(); });
             q('#spReviewPick').addEventListener('click', () => this.pickBySureness());
@@ -187,6 +192,15 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
                     if (this.isExpanded(key)) { this.expanded.delete(key); if (this.expandAll) { this.expandAll = false; this.view.querySelectorAll('.sp-review-entry').forEach((en) => { if (en !== b.closest('.sp-review-entry')) { this.expanded.add(en.getAttribute('data-key')); } }); } } else { this.expanded.add(key); }
                     this.detailFailed = false;
                     this.applyExpansion();
+                    return;
+                }
+                if (b.classList.contains('spHolNo') || b.classList.contains('spHolOk') || b.classList.contains('spHolBack')) {
+                    this.holidayAction(b.getAttribute('data-id'), b.getAttribute('data-holiday'), b.classList.contains('spHolNo') ? 'no' : b.classList.contains('spHolOk') ? 'ok' : 'back');
+                    return;
+                }
+                if (b.classList.contains('spMoveOne')) {
+                    const sel = b.parentNode.querySelector('select');
+                    this.moveHoliday([b.getAttribute('data-key')], sel ? sel.value : '');
                     return;
                 }
                 if (b.classList.contains('spRescanOne')) { this.rescan([b.getAttribute('data-key')], false); return; }
@@ -589,6 +603,7 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
             return step(0).then(() => {
                 if (ticket !== this.reviewTicket) { return; } // a newer request replaced this one
                 this.review = { status: status, all: all };
+                this.holidayCache = {}; // decisions and tags may have changed: ask again for what is on screen
                 if (!keepPlace) { this.reviewPage = 0; this.sel = new Set(); }
                 this.freezeOrder(!!keepPlace);
                 this.renderReview();
@@ -703,6 +718,7 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
                 if (!Object.prototype.hasOwnProperty.call(this.detailCache, id) && !this.detailPending[id] && need.indexOf(id) < 0) { need.push(id); }
             });
             this.fillDetails();
+            this.ensureHolidays();
             for (let i = 0; i < need.length; i += 40) {
                 const batch = need.slice(i, i + 40);
                 batch.forEach((id) => { this.detailPending[id] = true; });
@@ -724,6 +740,151 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
             }
         }
 
+        // Fetches the holiday tags of every open row on screen that is not known yet (separate from Emby's details,
+        // so a failure here never hides the overview and picture).
+        ensureHolidays() {
+            const need = [];
+            Array.prototype.forEach.call(this.view.querySelectorAll('.sp-review-entry[data-open="true"]'), (en) => {
+                if (en.closest('.sp-group[data-open="false"]')) { return; }
+                const id = en.getAttribute('data-id');
+                if (!Object.prototype.hasOwnProperty.call(this.holidayCache, id) && !this.holidayPending[id] && need.indexOf(id) < 0) { need.push(id); }
+            });
+            for (let i = 0; i < need.length; i += 40) {
+                const batch = need.slice(i, i + 40);
+                batch.forEach((id) => { this.holidayPending[id] = true; });
+                const ticket = this.reviewTicket;
+                ApiClient.getJSON(ApiClient.getUrl('SeasonalPass/Review/Holidays', { Ids: batch.join(',') })).then((r) => {
+                    batch.forEach((id) => { delete this.holidayPending[id]; });
+                    if (ticket !== this.reviewTicket) { return; } // the list was reloaded meanwhile; ask again for what is on screen
+                    batch.forEach((id) => { this.holidayCache[id] = (r && r[id]) || null; });
+                    this.holidayFailed = false;
+                    this.fillHolidays();
+                }).catch((err) => {
+                    console.error('Seasonal Pass: holiday tags could not be loaded', err);
+                    batch.forEach((id) => { delete this.holidayPending[id]; });
+                    this.holidayFailed = true;
+                    this.fillHolidays();
+                });
+            }
+        }
+
+        // Holidays you can move a title to: the enabled ones the rules know.
+        moveHolidays() {
+            return (this.config.Holidays || []).filter((h) => KNOWN_HOLIDAYS.indexOf(h.Key) >= 0 && h.Enabled !== false);
+        }
+
+        fillMoveSelect() {
+            const sel = this.view.querySelector('#spReviewMoveTo');
+            sel.textContent = '';
+            this.moveHolidays().forEach((h) => sel.appendChild(el('option', { value: h.Key }, 'Move to ' + h.DisplayName)));
+            this.view.querySelector('#spReviewMove').disabled = sel.options.length === 0;
+        }
+
+        holidayStateText(h) {
+            const pct = Math.round((h.Score || 0) * 100) + '% sure';
+            switch (h.State) {
+                case 'Rejected': return 'Rejected by you. ' + (h.HasTag ? (h.Ours ? 'The tag comes off.' : 'A tag added by hand stays.') : 'Not tagged.');
+                case 'Approved': return 'Approved by you. ' + (h.HasTag ? 'Tagged.' : 'The tag is added when the title is re-scanned.');
+                case 'Manual': return 'Tagged by hand. Seasonal Pass leaves it alone.';
+                case 'Tagged': return 'Tagged: a sure match (' + pct + ').';
+                case 'WillBeTagged': return 'A sure match (' + pct + '). The tag is added at the next scan.';
+                case 'Waiting': return 'Waiting for your review (' + pct + ').';
+                default: return 'No match. Not tagged.';
+            }
+        }
+
+        // Fills the "holiday tags on this title" block of every open row from the cache.
+        fillHolidays() {
+            const names = {};
+            (this.config.Holidays || []).forEach((h) => { names[h.Key] = h.DisplayName; });
+            Array.prototype.forEach.call(this.view.querySelectorAll('.sp-hol'), (box) => {
+                const en = box.closest('.sp-review-entry');
+                const id = en.getAttribute('data-id');
+                const e = en._e;
+                const known = Object.prototype.hasOwnProperty.call(this.holidayCache, id);
+                const list = known ? this.holidayCache[id] : undefined;
+                const state = known ? (list ? 'ready' : 'gone') : (this.holidayFailed && !this.holidayPending[id] ? 'failed' : 'loading');
+                if (box.getAttribute('data-state') === state && state !== 'ready' && state !== 'loading') { return; }
+                box.setAttribute('data-state', state);
+                box.textContent = '';
+                if (state === 'gone') { box.hidden = true; return; }
+                box.hidden = false;
+                box.appendChild(el('div', { class: 'sp-hol-head' }, 'Holiday tags on this title'));
+                if (state === 'loading') { box.appendChild(el('div', { class: 'sp-sub' }, 'Loading...')); return; }
+                if (state === 'failed') { box.appendChild(el('div', { class: 'sp-sub' }, 'The holiday tags could not be loaded.')); return; }
+                list.forEach((h) => {
+                    const row = el('div', { class: 'sp-hol-row', 'data-holiday': h.Key, 'data-state': h.State, 'data-this': String(h.Key === e.Holiday) });
+                    row.appendChild(el('span', { class: 'sp-hol-name' }, names[h.Key] || h.Key));
+                    row.appendChild(el('span', { class: 'sp-hol-state', title: (h.Reasons || []).join(', ') }, this.holidayStateText(h)));
+                    const label = names[h.Key] || h.Key;
+                    const act = (cls, text, aria) => row.appendChild(el('button', { type: 'button', class: 'sp-linkbtn ' + cls, 'data-id': id, 'data-holiday': h.Key, 'aria-label': aria + ' ' + label + ' for ' + e.Name }, text));
+                    if (['Tagged', 'WillBeTagged', 'Waiting', 'Approved'].indexOf(h.State) >= 0) { act('spHolNo', "Don't tag", "Don't tag as"); }
+                    if (['Waiting', 'NoMatch', 'Rejected'].indexOf(h.State) >= 0) { act('spHolOk', 'Tag it', 'Tag as'); }
+                    if (['Approved', 'Rejected'].indexOf(h.State) >= 0) { act('spHolBack', 'Put back in review', 'Put back in review:'); }
+                    box.appendChild(row);
+                });
+                const others = this.moveHolidays().filter((h) => h.Key !== e.Holiday);
+                if (others.length > 0) {
+                    const mv = el('div', { class: 'sp-hol-move' });
+                    mv.appendChild(el('span', { class: 'sp-sub' }, 'Wrong holiday? Take it off ' + (names[e.Holiday] || e.Holiday) + ' and put it under'));
+                    const sel = el('select', { class: 'sp-input', 'aria-label': 'Holiday to move ' + e.Name + ' to' });
+                    others.forEach((h) => sel.appendChild(el('option', { value: h.Key }, h.DisplayName)));
+                    mv.appendChild(sel);
+                    mv.appendChild(el('button', { type: 'button', class: 'sp-btn spMoveOne', 'data-key': this.reviewKey(e) }, 'Move'));
+                    box.appendChild(mv);
+                }
+            });
+        }
+
+        tagSummary(r) {
+            let t = '';
+            if (r && (r.TagsAdded || r.TagsRemoved)) { t += ' Tags ' + (r.DryRun ? 'that would change' : 'changed') + ': ' + r.TagsAdded + ' added, ' + r.TagsRemoved + ' removed.'; }
+            if (r && r.DryRun) { t += ' (Dry run: no tags were changed.)'; }
+            return t;
+        }
+
+        // One holiday of one title, from its details panel: do not tag it, tag it, or put the decision back.
+        holidayAction(id, holiday, kind) {
+            const key = id + ':' + holiday;
+            const name = (this.config.Holidays || []).filter((h) => h.Key === holiday).map((h) => h.DisplayName)[0] || holiday;
+            this.hideUndo();
+            const rescan = () => this.post({ Items: [key], Reset: kind === 'back' }, 'SeasonalPass/Review/Rescan');
+            const first = kind === 'back' ? Promise.resolve() : this.post({ Items: [key], Approve: kind === 'ok' });
+            return first.then(rescan).then((r) => {
+                const said = kind === 'no' ? 'Will not tag it as ' + name + '.' : kind === 'ok' ? 'Tagging it as ' + name + '.' : 'Put back in review for ' + name + '.';
+                toast({ type: 'info', text: r.Busy ? said + ' A full scan is running, so the tag changes after it.' : said + this.tagSummary(r) });
+                this.afterHolidayChange([id]);
+            }).catch(() => toast({ type: 'error', text: 'The change was not saved.' }));
+        }
+
+        afterHolidayChange(ids) {
+            ids.forEach((id) => { delete this.holidayCache[id]; });
+            this.sel = new Set();
+            this.loadReview(true);
+            this.refreshStatus();
+        }
+
+        // Takes the chosen titles off the holiday they are listed under and puts them under another one.
+        moveHoliday(keys, to) {
+            if (!keys || keys.length === 0) { toast({ type: 'info', text: 'Pick at least one title first.' }); return Promise.resolve(); }
+            if (!to) { toast({ type: 'info', text: 'Pick the holiday to move them to.' }); return Promise.resolve(); }
+            const from = keys.filter((k) => k.split(':')[1] !== to);
+            if (from.length === 0) { toast({ type: 'info', text: 'They are already under that holiday.' }); return Promise.resolve(); }
+            const ids = [];
+            from.forEach((k) => { const id = k.split(':')[0]; if (ids.indexOf(id) < 0) { ids.push(id); } });
+            const target = ids.map((id) => id + ':' + to);
+            const name = (this.config.Holidays || []).filter((h) => h.Key === to).map((h) => h.DisplayName)[0] || to;
+            this.hideUndo();
+            return this.post({ Items: from, Approve: false })
+                .then(() => this.post({ Items: target, Approve: true }))
+                .then(() => this.post({ Items: target, Reset: false }, 'SeasonalPass/Review/Rescan'))
+                .then((r) => {
+                    const said = 'Moved ' + ids.length + (ids.length === 1 ? ' title' : ' titles') + ' to ' + name + '.';
+                    toast({ type: 'info', text: r.Busy ? said + ' A full scan is running, so the tags change after it.' : said + this.tagSummary(r) });
+                    this.afterHolidayChange(ids);
+                }).catch(() => toast({ type: 'error', text: 'The titles could not be moved.' }));
+        }
+
         fillDetails() {
             Array.prototype.forEach.call(this.view.querySelectorAll('.sp-review-entry[data-open="true"]'), (en) => {
                 const id = en.getAttribute('data-id');
@@ -738,6 +899,7 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
                 if (state === 'gone') { box.appendChild(el('div', { class: 'sp-sub' }, 'Emby no longer has this title, so there is nothing more to show.')); return; }
                 this.buildDetail(box, this.detailCache[id], en._e);
             });
+            this.fillHolidays();
         }
 
         buildDetail(box, it, e) {
@@ -766,6 +928,7 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
                 href: location.pathname + '#!/item?id=' + encodeURIComponent(it.Id) + '&serverId=' + encodeURIComponent(ApiClient.serverId ? ApiClient.serverId() : (it.ServerId || '')) }, 'Open in Emby');
             text.appendChild(link);
             text.appendChild(el('button', { type: 'button', class: 'sp-linkbtn spRescanOne', 'data-key': this.reviewKey(e), title: 'Look at this title again with the current rules' }, 'Re-scan this title'));
+            text.appendChild(el('div', { class: 'sp-hol', 'data-state': '' }));
             box.appendChild(text);
         }
 
@@ -969,6 +1132,7 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
                 this.render(asList(r[1]), mediaLibraries, asList(r[3]));
                 this.setDirty(false);
                 this.fillReviewHolidays();
+                this.fillMoveSelect();
                 this.refreshStatus();
                 this.loadReview();
                 loading.hide();

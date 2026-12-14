@@ -149,6 +149,8 @@ Titles the plugin is not sure about. Open **Waiting for review**, **Approved** o
   group.
 - **Details:** each row opens to show the episode picture, season and episode, air date and the full overview with the
   triggering words marked, plus an **Open in Emby** link. **Expand all details** opens every row.
+- **Holiday tags on this title:** the details list every enabled holiday for the title, with its state (sure match and tagged, waiting, approved, rejected, no match, or a tag added by hand that is left alone) and a button for each: **Don't tag**, **Tag it**, **Put back in review**. A title that is a sure match for two holidays shows both, and each can be rejected on its own.
+- **Move to another holiday:** for a title listed under the wrong holiday, **Move** takes it off that holiday and puts it under another (only holidays that are turned on). It is in the details panel for one title and in the top bar for the selection. Moving also re-scans the title so the tags change at once.
 - **Hide evidence / Show evidence:** the "Why" line (reasons and confidence) is on by default and can be hidden.
 - **Put back in review:** in the Approved and Rejected lists, clears a decision and looks at the title again straight
   away. A title the rules now settle (a clear match, or no longer a match) does not return to the waiting list.
@@ -248,8 +250,7 @@ Be aware of these before relying on it:
 - **TMDb** with a real token, and whether TMDb's keyword names match the strict ones used (`christmas`, `halloween`,
   `thanksgiving`), have not been checked.
 - Holiday **dates cannot yet be edited** on the settings page, and only the three holidays above have word lists.
-- Tag changes made by **Put back in review** and **Re-scan** outside a dry run have been unit-tested but not watched on a
-  real library.
+- Tag changes from **Tag it**, **Don't tag**, **Move** and **Put back in review** outside a dry run were watched on a throw-away test library (one title); a large real library has not been tried.
 
 ## Build from source
 
@@ -281,7 +282,7 @@ STATUS.md                where the project stands
 ```
 
 API routes (admin only): `GET /SeasonalPass/Status`, `POST /SeasonalPass/Scan`, `GET /SeasonalPass/Review`,
-`POST /SeasonalPass/Review/Decide`, `POST /SeasonalPass/Review/Rescan`.
+`GET /SeasonalPass/Review/Holidays`, `POST /SeasonalPass/Review/Decide`, `POST /SeasonalPass/Review/Rescan`.
 
 ## Releases
 
@@ -298,4 +299,4 @@ paste a TMDb token or any other secret.
 
 ## License
 
-No license has been chosen yet.
+[MIT](LICENSE). Copyright (c) 2026 feerlessleadr.
