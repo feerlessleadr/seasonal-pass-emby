@@ -56,6 +56,16 @@ namespace SeasonalPass.Configuration
         /// <summary>Users who get seasonal rows. Empty means nobody.</summary>
         public List<UserSetting> Users { get; set; } = new();
 
-        public List<Holiday> Holidays { get; set; } = Holiday.Defaults();
+        private List<Holiday> _holidays = Holiday.Defaults();
+
+        /// <summary>
+        /// The holidays. The list starts with the defaults, and Emby's XML loader then adds the saved ones to it,
+        /// so it is cleaned of repeats every time it is read (this also repairs a settings file that was saved doubled).
+        /// </summary>
+        public List<Holiday> Holidays
+        {
+            get { Holiday.RemoveDuplicates(_holidays); return _holidays; }
+            set { _holidays = value ?? Holiday.Defaults(); }
+        }
     }
 }

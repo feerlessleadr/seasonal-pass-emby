@@ -27,6 +27,20 @@ namespace SeasonalPass.Core
 
         public HolidayWindow Window { get; set; } = new HolidayWindow();
 
+        /// <summary>
+        /// Removes repeated holidays in place, keeping the LAST one per key (the saved copy beats the default).
+        /// Emby's XML loader adds saved items to a list that already holds the defaults, so without this every load doubles it.
+        /// </summary>
+        public static void RemoveDuplicates(List<Holiday> list)
+        {
+            if (list == null || list.Count < 2) { return; }
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (var i = list.Count - 1; i >= 0; i--)
+            {
+                if (list[i] == null || !seen.Add(list[i].Key ?? string.Empty)) { list.RemoveAt(i); }
+            }
+        }
+
         /// <summary>The defaults shipped with Phase 1: Christmas, Halloween, Thanksgiving.</summary>
         public static List<Holiday> Defaults() => new()
         {

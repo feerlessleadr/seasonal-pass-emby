@@ -97,6 +97,21 @@ namespace SeasonalPass.Tests
         }
 
         [Fact]
+        public void RemoveDuplicatesKeepsTheLastCopyOfEachHoliday()
+        {
+            var list = Holiday.Defaults();
+            var saved = Holiday.Defaults();
+            saved[0].Enabled = false;                    // the saved Christmas was switched off
+            list.AddRange(saved);                        // what the XML loader does on top of the defaults
+            Holiday.RemoveDuplicates(list);
+            Assert.Equal(3, list.Count);
+            Assert.Equal(new[] { "christmas", "halloween", "thanksgiving" }, list.Select(h => h.Key).ToArray());
+            Assert.False(list[0].Enabled);               // the saved copy won
+            Holiday.RemoveDuplicates(list);              // idempotent
+            Assert.Equal(3, list.Count);
+        }
+
+        [Fact]
         public void NextRangeAgreesWithIsActive()
         {
             foreach (var h in Holiday.Defaults())
