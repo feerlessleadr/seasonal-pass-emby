@@ -117,6 +117,8 @@
                 .sp-input { width: 100%; padding: .65em .8em; border-radius: 10px; border: 1px solid var(--sp-line); background: hsla(0, 0%, 50%, .08); color: inherit; font: inherit; }
                 .sp-input:focus { outline: 2px solid var(--sp-accent); outline-offset: 1px; }
                 .sp-page select.sp-input { appearance: auto; }
+                /* The open list is drawn by the browser on its own background; the inherited light text was unreadable there. */
+                .sp-page select.sp-input option { background-color: Canvas; color: CanvasText; }
 
                 /* review */
                 .sp-toolbar { display: flex; flex-wrap: wrap; gap: .8em 1.2em; align-items: center; margin-bottom: 1em; }

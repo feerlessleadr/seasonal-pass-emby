@@ -8,7 +8,7 @@
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <Version Condition="'$(Version)' == ''">0.5.8</Version>
+    <Version Condition="'$(Version)' == ''">0.5.9</Version>
     <AssemblyVersion Condition="'$(AssemblyVersion)' == ''">$(Version).0</AssemblyVersion>
     <!-- Point EmbySystemDir at the "system" folder of an Emby Server 4.10.x install (or set EMBY_SYSTEM_DIR).
          NOT the NuGet package: 4.9.1.90 lacks the home-section methods (see DECISIONS.md). -->

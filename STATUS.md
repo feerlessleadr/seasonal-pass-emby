@@ -1,6 +1,6 @@
 # STATUS: Seasonal Pass (seasonal-pass-emby)
 
-Last updated: 2026-12-15. Version 0.5.8 released (v0.5.8.0; DLL 209,408 bytes, SHA-256 4880f327...1ea0 matches, attestation verified; the released DLL itself was not run). New: choose where the seasonal rows go on the home screen, and a Movies/TV filter in the Review tab.
+Last updated: 2026-12-15. Version 0.5.9 (dropdown list colors fix) being released. 0.5.8 added row position and a Movies/TV filter.
 
 ## What this is
 An Emby plugin: classifies holiday movies/series/episodes, tags them, and shows a home-screen row per holiday only during its date window.
