@@ -1,6 +1,6 @@
 # STATUS: Seasonal Pass (seasonal-pass-emby)
 
-Last updated: 2026-12-15. Version 0.6.1 built (fix: switching browser tabs no longer reloads the page or drops unsaved changes), NOT released. Version 0.6.0 released (v0.6.0.0, commit 87b18c2; DLL 217,088 bytes, SHA-256 7f3f48a5...8740 matches, attestation verified; the released DLL itself was not run): order of the titles in the rows (random by default, unwatched or watched first, per-person choice) and a watched filter. No row size limit: Emby cannot do it (owner chose to skip it). Previous release 0.5.9.
+Last updated: 2026-12-15. Version 0.6.1 released (v0.6.1.0, commit 85ee910; DLL 217,600 bytes, SHA-256 eeb2ca4c...dfe3 matches, attestation verified; the released DLL itself was not run): switching browser tabs no longer reloads the page or drops unsaved changes. Version 0.6.0 released (v0.6.0.0, commit 87b18c2; DLL 217,088 bytes, SHA-256 7f3f48a5...8740 matches, attestation verified; the released DLL itself was not run): order of the titles in the rows (random by default, unwatched or watched first, per-person choice) and a watched filter. No row size limit: Emby cannot do it (owner chose to skip it). Previous release 0.5.9.
 
 ## What this is
 An Emby plugin: classifies holiday movies/series/episodes, tags them, and shows a home-screen row per holiday only during its date window.
