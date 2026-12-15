@@ -29,11 +29,11 @@ namespace SeasonalPass.Tests
             return list;
         }
 
-        private static string Apply(string rows, string ours, RowPlace place, int before)
+        private static string Apply(string rows, string ours, RowPlace place, int before, string media = "")
         {
             var list = rows.Split(',').ToList();
             var set = ours.Split(',').ToHashSet();
-            var ni = RowPlacer.NewIndex(list, set, place, before);
+            var ni = RowPlacer.NewIndex(list, set, place, before, media.Length == 0 ? null : media.Split(",").ToHashSet());
             return string.Join(",", ni == null ? list : EmbyMove(list, set.ToArray(), ni.Value));
         }
 
@@ -49,6 +49,16 @@ namespace SeasonalPass.Tests
         [InlineData("a,X,Y,b", "X,Y", RowPlace.After, 1, "a,X,Y,b")]
         public void PutsTheRowsWhereAsked(string rows, string ours, RowPlace place, int before, string expected)
             => Assert.Equal(expected, Apply(rows, ours, place, before));
+
+        [Theory]
+        [InlineData("M,a,b,c,X,Y", "X,Y", RowPlace.Top, 0, "M,X,Y,a,b,c")]
+        [InlineData("a,M,b,X", "X", RowPlace.Top, 0, "a,M,X,b")]
+        [InlineData("M,a,b,c,X", "X", RowPlace.After, 0, "M,X,a,b,c")]
+        [InlineData("M,a,b,c,X", "X", RowPlace.After, 2, "M,a,X,b,c")]
+        [InlineData("X,M,a,b", "X", RowPlace.Top, 0, "M,X,a,b")]
+        [InlineData("X,Y,M,a", "X,Y", RowPlace.After, 1, "M,X,Y,a")]
+        public void NothingGoesAboveMyMedia(string rows, string ours, RowPlace place, int before, string expected)
+            => Assert.Equal(expected, Apply(rows, ours, place, before, "M"));
 
         [Fact]
         public void EndLeavesEverythingAlone() => Assert.Null(RowPlacer.NewIndex(new[] { "a", "X" }, new HashSet<string> { "X" }, RowPlace.End, 0));

@@ -23,6 +23,12 @@ namespace SeasonalPass.Services
     }
 
     [Authenticated(Roles = "Admin")]
+    [Route("/SeasonalPass/CheckRows", "POST", Summary = "Runs the seasonal row check now and returns what it did (nothing is changed in a dry run).")]
+    public class CheckRowsRequest : IReturn<object>
+    {
+    }
+
+    [Authenticated(Roles = "Admin")]
     [Route("/SeasonalPass/Review", "GET", Summary = "The review queue. Status: Pending (default), Approved, Rejected.")]
     public class ReviewRequest : IReturn<object>
     {
@@ -90,11 +96,19 @@ namespace SeasonalPass.Services
                 ["Holidays"] = holidays,
                 ["DryRun"] = cfg.DryRun,
                 ["LastScan"] = Host.Tagger.Last,
+                ["LastRowCheck"] = Host.Switcher.Last,
                 ["Pending"] = counts.GetValueOrDefault(ReviewStatus.Pending),
                 ["Approved"] = counts.GetValueOrDefault(ReviewStatus.Approved),
                 ["Rejected"] = counts.GetValueOrDefault(ReviewStatus.Rejected),
                 ["Auto"] = Host.Tagger.AutoTaggedCount(cfg),
             };
+        }
+
+        public object Post(CheckRowsRequest request)
+        {
+            var cfg = Plugin.Instance!.Configuration;
+            Host.Switcher.Run(cfg, DateTime.Now, CancellationToken.None);
+            return Host.Switcher.Last;
         }
 
         public object Post(StartScanRequest request)
@@ -105,7 +119,7 @@ namespace SeasonalPass.Services
                 return new Dictionary<string, object> { ["Started"] = false, ["Reason"] = "A scan is already running" };
             }
 
-            Task.Run(() => Host.Tagger.Run(cfg, CancellationToken.None));
+            Task.Run(() => { Host.Tagger.Run(cfg, CancellationToken.None); Host.Switcher.Run(cfg, DateTime.Now, CancellationToken.None); });
             return new Dictionary<string, object> { ["Started"] = true, ["DryRun"] = cfg.DryRun };
         }
 

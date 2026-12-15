@@ -154,6 +154,7 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
 
             q('#spSave').addEventListener('click', () => this.save(false));
             q('#spScan').addEventListener('click', () => this.save(true));
+            q('#spRowCheck').addEventListener('click', () => this.checkRows());
 
             // tabs
             Array.prototype.forEach.call(view.querySelectorAll('.sp-tab'), (t) => t.addEventListener('click', () => this.showTab(t.getAttribute('data-tab'))));
@@ -564,6 +565,7 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
                 this.setDirty(false);
                 this.updateTokenHintAfterSave();
                 toast({ type: 'info', text: 'Settings saved.' });
+                this.checkRows(); // apply the change now instead of at the next scheduled check
                 if (thenScan) { this.startScan(); } else { this.refreshStatus(); }
             }).catch(() => {
                 loading.hide();
@@ -579,6 +581,26 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
             this.updateTokenHint();
         }
 
+        // Shows what the last row check did, so it is clear whether the rows were added, moved or skipped, and why.
+        showRowCheck(c) {
+            const out = this.view.querySelector('#spRowCheckOut');
+            if (!c || !c.AtUtc || c.AtUtc.indexOf('0001') === 0) { return; }
+            out.textContent = 'Last check ' + new Date(c.AtUtc).toLocaleString() + (c.DryRun ? ' (dry run: nothing was changed)' : '') + ':\n' + (c.Lines || []).join('\n');
+            out.style.whiteSpace = 'pre-wrap';
+        }
+
+        checkRows() {
+            const btn = this.view.querySelector('#spRowCheck');
+            btn.disabled = true;
+            ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('SeasonalPass/CheckRows'), dataType: 'json' }).then((r) => {
+                btn.disabled = false;
+                this.showRowCheck(r);
+            }).catch(() => {
+                btn.disabled = false;
+                toast({ type: 'error', text: 'The row check could not run.' });
+            });
+        }
+
         startScan() {
             ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('SeasonalPass/Scan'), dataType: 'json' }).then(() => {
                 this.refreshStatus();
@@ -592,6 +614,7 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
                 const box = this.view.querySelector('#spScanStatus');
                 const samples = this.view.querySelector('#spScanSamples');
                 this.updateStats();
+                this.showRowCheck(s.LastRowCheck);
                 this.updateHolidayCards();
                 if (!l.AtUtc || l.AtUtc.indexOf('0001') === 0) { box.textContent = 'No scan yet.'; samples.textContent = ''; return; }
                 const when = new Date(l.AtUtc).toLocaleString();

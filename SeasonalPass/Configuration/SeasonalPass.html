@@ -266,13 +266,17 @@
                         <label class="sp-label" for="spRowPlace">Position</label>
                         <select class="sp-input" id="spRowPlace">
                             <option value="End">At the end (Emby's default)</option>
-                            <option value="Top">At the very top</option>
-                            <option value="After">After the first few rows</option>
+                            <option value="Top">Near the top, right after My Media</option>
+                            <option value="After">After the first few rows (never above My Media)</option>
                         </select>
                     </div>
                     <div class="sp-field" id="spRowsBeforeField" hidden>
                         <label class="sp-label" for="spRowsBefore">How many of your other rows come first</label>
                         <input class="sp-input" type="number" id="spRowsBefore" min="1" max="50" value="3" />
+                    </div>
+                    <div class="sp-field">
+                        <button type="button" class="sp-btn" id="spRowCheck" title="Runs the row check now with the settings already saved">Check the rows now</button>
+                        <div class="sp-hint" id="spRowCheckOut" role="status">Saving applies the change straight away. The check also runs by itself about every 15 minutes.</div>
                     </div>
                 </div>
                 <div class="sp-card" id="spOrderCard" style="margin-top:1em">

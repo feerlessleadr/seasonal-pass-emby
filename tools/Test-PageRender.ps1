@@ -82,7 +82,7 @@ window.ApiClient = {
         { Key: 'christmas', Active: true, Start: '2026-12-01', End: '2026-12-31', Tagged: 12 },
         { Key: 'halloween', Active: false, Start: '2027-10-01', End: '2027-10-31', Tagged: 7 },
         { Key: 'thanksgiving', Active: false, Start: '2027-11-11', End: '2027-11-28', Tagged: 4 }],
-      LastScan: { AtUtc: '2026-12-14T10:00:00Z', DryRun: true, Scanned: 167, TagsAdded: 3, TagsRemoved: 0, Queued: 1, Samples: ['+ holiday-christmas: A (1.00; title)'], Warning: 'W' } }); }
+      LastRowCheck: { AtUtc: '2026-12-15T11:00:00Z', DryRun: true, Lines: ['kid: dry run is on, so the seasonal rows are not added or moved'] }, LastScan: { AtUtc: '2026-12-14T10:00:00Z', DryRun: true, Scanned: 167, TagsAdded: 3, TagsRemoved: 0, Queued: 1, Samples: ['+ holiday-christmas: A (1.00; title)'], Warning: 'W' } }); }
     if (/^Users\/admin1\/Items/.test(url)) {
       detailUrls.push(url);
       var ids = (/Ids=([\d,]+)/.exec(url) || [0, ''])[1].split(',');
@@ -116,7 +116,7 @@ window.ApiClient = {
   },
   getCurrentUserId: function () { return 'admin1'; },
   serverId: function () { return 'srv1'; },
-  ajax: function (o) { posts.push({ url: o.url, body: o.data ? JSON.parse(o.data) : null }); var n = o.data ? JSON.parse(o.data).Items.length : 0; return Promise.resolve({ Updated: n, Busy: false, Requested: n, Waiting: n, Scanned: n, TagsAdded: 0, TagsRemoved: 0, DryRun: true, Samples: [] }); }
+  ajax: function (o) { if (/CheckRows/.test(o.url)) { window.checkCalls = (window.checkCalls || 0) + 1; return Promise.resolve({ AtUtc: '2026-12-15T12:00:00Z', DryRun: false, Lines: ['kid: seasonal rows already at the top (9 rows on the home screen)'] }); } posts.push({ url: o.url, body: o.data ? JSON.parse(o.data) : null }); var n = o.data ? JSON.parse(o.data).Items.length : 0; return Promise.resolve({ Updated: n, Busy: false, Requested: n, Waiting: n, Scanned: n, TagsAdded: 0, TagsRemoved: 0, DryRun: true, Samples: [] }); }
 };
 window.define = function (deps, factory) {
   function BaseView(view) { this.view = view; }
@@ -481,6 +481,10 @@ window.define = function (deps, factory) {
     return wait(300);
   }).then(function () {
     check('coming back to the tab keeps the review page and the unsaved changes', page.reviewPage === 1 && q('#spDirty').getAttribute('data-dirty') === 'true' && q('#spRowPlace').value === 'After', page.reviewPage + '/' + q('#spDirty').getAttribute('data-dirty'));
+    q('#spRowCheck').click();
+    return wait(150);
+  }).then(function () {
+    check('the row check button shows what the check did', /already at the top/.test(text('#spRowCheckOut')) && !/dry run: nothing/.test(text('#spRowCheckOut')) && q('#spRowCheck').disabled === false, text('#spRowCheckOut'));
     page.reviewPage = 0;
     check('the rows are random and show everything by default', q('#spRowSort').value === 'Random' && q('#spRowPlayed').value === 'All', q('#spRowSort').value + '/' + q('#spRowPlayed').value);
     check('the order list has 13 choices, the watched list 3', q('#spRowSort').options.length === 13 && q('#spRowPlayed').options.length === 3, '');
@@ -503,6 +507,8 @@ window.define = function (deps, factory) {
   }).then(function () {
     check('save sends the edited settings', saved && saved.DryRun === false && saved.IncludedLibraryIds.join() === '5' && saved.UnratedIsFamily === true && saved.ExcludeHorrorFromFamily === false && saved.FamilyMaxRating === 'TV-PG' && saved.TagPrefix === 'xmas-', JSON.stringify(saved));
     check('save sends where the rows go', saved && saved.RowPlacement === 'After' && saved.RowsBefore === 5, JSON.stringify(saved && [saved.RowPlacement, saved.RowsBefore]));
+    check('saving also runs the row check at once', (window.checkCalls || 0) >= 1, String(window.checkCalls));
+    check('the last row check from the server is shown', /dry run is on/.test(text('#spRowCheckOut')) && /dry run: nothing was changed/.test(text('#spRowCheckOut')), text('#spRowCheckOut'));
     check('the TMDb card explains how to get a token, with safe links', !!q('#spTmdbHelp') && qa('#spTmdbHelp a').length === 2 && [].every.call(qa('#spTmdbHelp a'), function (a) { return a.target === '_blank' && /noopener/.test(a.rel) && /^https:\/\/www\.themoviedb\.org\//.test(a.href); }), qa('#spTmdbHelp a').length + '');
     check('save sends the order and the watched choice', saved && saved.RowSortOrder === 'NameAsc' && saved.RowPlayed === 'UnplayedOnly', JSON.stringify(saved && [saved.RowSortOrder, saved.RowPlayed]));
     var withOwn = saved && saved.Users.filter(function (u) { return u.RowSortOrder === 'WatchedFirst' && u.RowPlayed === 'UnplayedOnly'; });

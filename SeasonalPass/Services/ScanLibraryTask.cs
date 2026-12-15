@@ -28,6 +28,7 @@ namespace SeasonalPass.Services
             var host = SeasonalPassHost.Instance ?? throw new InvalidOperationException("Seasonal Pass is not running yet");
             var cfg = Plugin.Instance?.Configuration ?? throw new InvalidOperationException("Seasonal Pass settings are not loaded");
             host.Tagger.Run(cfg, cancellationToken);
+            host.Switcher.Run(cfg, DateTime.Now, cancellationToken); // rows for newly tagged titles show up now, not at the next check
             progress.Report(100);
             return Task.CompletedTask;
         }
