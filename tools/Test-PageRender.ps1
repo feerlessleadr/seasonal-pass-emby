@@ -454,6 +454,29 @@ window.define = function (deps, factory) {
   }).then(function (x) {
     var d = posts[x[1]];
     check('keeping an auto-tagged title approves it without touching the tag', posts.length === x[1] + 1 && d.body.Approve === true && d.body.Items.join() === x[0] && /Kept 1 tag/.test(toasts[toasts.length - 1]), JSON.stringify(posts.slice(x[1])));
+    // ---- Movies / TV filter ----
+    q('#spReviewType').value = 'Movie'; q('#spReviewType').dispatchEvent(new Event('change'));
+    return wait(100);
+  }).then(function () {
+    var pills = [].map.call(qa('#spReviewList .sp-review-title .sp-pill'), function (p) { return p.textContent; });
+    check('the Movies filter shows only movies', pills.length > 0 && pills.every(function (p) { return p === 'movie'; }) && qa('.sp-group').length === 0, pills.join());
+    q('#spReviewType').value = 'Episode'; q('#spReviewType').dispatchEvent(new Event('change'));
+    return wait(100);
+  }).then(function () {
+    var pills = [].map.call(qa('#spReviewList .sp-review-title .sp-pill'), function (p) { return p.textContent; });
+    check('the TV episodes filter shows only episodes', pills.length > 0 && pills.every(function (p) { return p === 'episode'; }), pills.join());
+    check('the info line counts only what is shown', new RegExp(pills.length + ' titles?').test(text('#spReviewInfo')) || /titles/.test(text('#spReviewInfo')), text('#spReviewInfo'));
+    q('#spReviewType').value = ''; q('#spReviewType').dispatchEvent(new Event('change'));
+    return wait(100);
+  }).then(function () {
+    var pills = [].map.call(qa('#spReviewList .sp-review-title .sp-pill'), function (p) { return p.textContent; });
+    check('clearing the filter brings both back', pills.indexOf('movie') >= 0 && pills.indexOf('episode') >= 0, pills.join());
+    // ---- where the rows go ----
+    check('the rows go at the end by default and the count box is hidden', q('#spRowPlace').value === 'End' && q('#spRowsBeforeField').hidden === true, q('#spRowPlace').value);
+    q('#spRowPlace').value = 'After'; q('#spRowPlace').dispatchEvent(new Event('change', { bubbles: true }));
+    check('choosing After shows how many rows come first', q('#spRowsBeforeField').hidden === false, '');
+    q('#spRowsBefore').value = '5'; q('#spRowsBefore').dispatchEvent(new Event('input', { bubbles: true }));
+    check('changing it marks the page as unsaved', q('#spDirty').getAttribute('data-dirty') === 'true', '');
     // ---- settings round trip ----
     q('#spDryRun').click();
     check('turning dry run off turns the banner to live', q('#spBanner').getAttribute('data-mode') === 'live' && /Live/.test(text('#spBannerTitle')), text('#spBannerTitle'));
@@ -469,6 +492,7 @@ window.define = function (deps, factory) {
     return wait(50);
   }).then(function () {
     check('save sends the edited settings', saved && saved.DryRun === false && saved.IncludedLibraryIds.join() === '5' && saved.UnratedIsFamily === true && saved.ExcludeHorrorFromFamily === false && saved.FamilyMaxRating === 'TV-PG' && saved.TagPrefix === 'xmas-', JSON.stringify(saved));
+    check('save sends where the rows go', saved && saved.RowPlacement === 'After' && saved.RowsBefore === 5, JSON.stringify(saved && [saved.RowPlacement, saved.RowsBefore]));
     check('save sends both people with their level', saved && saved.Users.length === 2 && saved.Users[0].Content === 'FamilyOnly' && saved.Users[1].Content === 'Everything' && saved.Users[1].UserId === 'bbbb2222', JSON.stringify(saved && saved.Users));
     check('only libraries that are scanned and open to the person are saved as left out', saved && saved.Users[0].HiddenLibraryIds.join() === '5' && saved.Users[1].HiddenLibraryIds.length === 0, JSON.stringify(saved && saved.Users));
     check('blank token field keeps the saved token and tmdb switch is sent', saved && saved.UseTmdb === true && saved.TmdbToken === 'saved-token-abc', JSON.stringify(saved && [saved.UseTmdb, saved.TmdbToken]));

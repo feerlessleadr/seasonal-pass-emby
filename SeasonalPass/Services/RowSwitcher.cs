@@ -106,6 +106,18 @@ namespace SeasonalPass.Services
                     owned.Add(new OwnedRow(section.Id, r.HolidayKey, r.Variant));
                 }
 
+                if (cfg.RowPlacement != RowPlace.End && owned.Count > 0)
+                {
+                    var order = _users.GetHomeSections(user.InternalId, ct).Sections.Select(x => x.Id).ToList();
+                    var ours = owned.Select(o => o.SectionId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                    var to = RowPlacer.NewIndex(order, ours, cfg.RowPlacement, Math.Max(0, cfg.RowsBefore));
+                    if (to != null)
+                    {
+                        _users.MoveHomeSections(user.InternalId, ours.ToArray(), to.Value, ct);
+                        report.Add($"{user.Name}: moved the seasonal rows ({(cfg.RowPlacement == RowPlace.Top ? "to the top" : "after the first " + Math.Max(0, cfg.RowsBefore) + " rows")})");
+                    }
+                }
+
                 _journal.Set(uid, owned);
             }
 

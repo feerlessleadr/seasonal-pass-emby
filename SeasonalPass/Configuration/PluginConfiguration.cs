@@ -47,6 +47,12 @@ namespace SeasonalPass.Configuration
         /// <summary>Keep Horror-genre titles out of the family tag even when their rating is low enough.</summary>
         public bool ExcludeHorrorFromFamily { get; set; } = true;
 
+        /// <summary>Where the seasonal rows go among the person's other home-screen rows.</summary>
+        public RowPlace RowPlacement { get; set; } = RowPlace.End;
+
+        /// <summary>With RowPlacement After: how many other rows come first.</summary>
+        public int RowsBefore { get; set; } = 3;
+
         /// <summary>Use TMDb keywords as extra evidence for movies. Off until you turn it on and add a token.</summary>
         public bool UseTmdb { get; set; }
 

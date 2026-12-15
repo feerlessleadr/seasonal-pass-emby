@@ -146,6 +146,8 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
             const again = () => { this.hideUndo(); this.loadReview(); };
             q('#spReviewStatus').addEventListener('change', again);
             q('#spReviewHoliday').addEventListener('change', again);
+            q('#spReviewType').addEventListener('change', again);
+            q('#spRowPlace').addEventListener('change', () => { q('#spRowsBeforeField').hidden = q('#spRowPlace').value !== 'After'; });
             const turn = (d) => { this.reviewPage = Math.max(0, this.reviewPage + d); this.renderReview(); q('#spReviewBar').scrollIntoView({ block: 'nearest' }); };
             Array.prototype.forEach.call(view.querySelectorAll('.spPrev'), (b) => b.addEventListener('click', () => turn(-1)));
             Array.prototype.forEach.call(view.querySelectorAll('.spNext'), (b) => b.addEventListener('click', () => turn(1)));
@@ -335,6 +337,9 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
             this.libraries = libraries;
             v.querySelector('#spDryRun').checked = !!c.DryRun;
             v.querySelector('#spTagPrefix').value = c.TagPrefix || 'holiday-';
+            v.querySelector('#spRowPlace').value = c.RowPlacement || 'End';
+            v.querySelector('#spRowsBefore').value = String(c.RowsBefore > 0 ? c.RowsBefore : 3);
+            v.querySelector('#spRowsBeforeField').hidden = v.querySelector('#spRowPlace').value !== 'After';
             v.querySelector('#spUnrated').checked = !!c.UnratedIsFamily;
             v.querySelector('#spHorror').checked = c.ExcludeHorrorFromFamily !== false;
             v.querySelector('#spUseTmdb').checked = !!c.UseTmdb;
@@ -499,6 +504,8 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
             const c = this.config;
             c.DryRun = v.querySelector('#spDryRun').checked;
             c.TagPrefix = v.querySelector('#spTagPrefix').value || 'holiday-';
+            c.RowPlacement = v.querySelector('#spRowPlace').value || 'End';
+            c.RowsBefore = Math.max(1, Math.min(50, parseInt(v.querySelector('#spRowsBefore').value, 10) || 3));
             c.UnratedIsFamily = v.querySelector('#spUnrated').checked;
             c.ExcludeHorrorFromFamily = v.querySelector('#spHorror').checked;
             c.FamilyMaxRating = v.querySelector('#spFamilyRating').value || 'PG';
@@ -602,7 +609,9 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
             };
             return step(0).then(() => {
                 if (ticket !== this.reviewTicket) { return; } // a newer request replaced this one
-                this.review = { status: status, all: all };
+                // Movies and TV episodes can be looked at separately; the filter is applied here, to what the server sent
+                const type = v.querySelector('#spReviewType').value;
+                this.review = { status: status, all: type ? all.filter((e) => e.Type === type) : all };
                 this.holidayCache = {}; // decisions and tags may have changed: ask again for what is on screen
                 if (!keepPlace) { this.reviewPage = 0; this.sel = new Set(); }
                 this.freezeOrder(!!keepPlace);
