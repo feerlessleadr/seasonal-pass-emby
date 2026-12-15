@@ -218,3 +218,9 @@ Append-only, newest at the bottom. Format: Context, Options considered, Decision
 - **Context**: Emby home sections cannot cap their size (see the entry above); the only way was a per-person playlist the plugin fills with N picks.
 - **Decision**: the owner chose to skip the limit. No playlist, no limit setting.
 - **Impact**: none in code; README and STATUS already say Emby cannot cap a row. Reverses nothing.
+
+### 2026-12-15, Returning to the tab no longer reloads the page (0.6.1)
+- **Context**: the owner saw the Review list jump back to page one after switching to another browser tab and back, with no input.
+- **Cause**: Emby calls the page's onResume every time the browser tab becomes visible again, and onResume reloaded everything (settings, users, libraries, the review list), which reset the review page and also replaced any settings changed but not yet saved.
+- **Decision**: once loaded, onResume only refreshes the status counts and keeps the screen as it is (`this.loaded`). A fresh page instance still loads in full.
+- **Impact**: SeasonalPass.js, render test (a check that fails without the guard: shows page 0 and drops the unsaved flag), version 0.6.1. Verified by the render test only, not in a real browser tab switch. Not released.

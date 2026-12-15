@@ -477,6 +477,11 @@ window.define = function (deps, factory) {
     check('choosing After shows how many rows come first', q('#spRowsBeforeField').hidden === false, '');
     q('#spRowsBefore').value = '5'; q('#spRowsBefore').dispatchEvent(new Event('input', { bubbles: true }));
     check('changing it marks the page as unsaved', q('#spDirty').getAttribute('data-dirty') === 'true', '');
+    page.reviewPage = 1; page.onResume({});
+    return wait(300);
+  }).then(function () {
+    check('coming back to the tab keeps the review page and the unsaved changes', page.reviewPage === 1 && q('#spDirty').getAttribute('data-dirty') === 'true' && q('#spRowPlace').value === 'After', page.reviewPage + '/' + q('#spDirty').getAttribute('data-dirty'));
+    page.reviewPage = 0;
     check('the rows are random and show everything by default', q('#spRowSort').value === 'Random' && q('#spRowPlayed').value === 'All', q('#spRowSort').value + '/' + q('#spRowPlayed').value);
     check('the order list has 13 choices, the watched list 3', q('#spRowSort').options.length === 13 && q('#spRowPlayed').options.length === 3, '');
     q('#spRowSort').value = 'NameAsc'; q('#spRowPlayed').value = 'UnplayedOnly';

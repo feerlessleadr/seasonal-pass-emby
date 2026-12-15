@@ -1179,6 +1179,9 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
 
         onResume(options) {
             super.onResume(options);
+            // Coming back to a tab that is already loaded must not reload: it would jump the list to page one and
+            // throw away settings that were changed but not saved.
+            if (this.loaded) { this.refreshStatus(); return; }
             loading.show();
             Promise.all([
                 ApiClient.getPluginConfiguration(pluginId),
@@ -1193,6 +1196,7 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
                 const mediaLibraries = asList(r[2]).filter((l) => l.CollectionType !== 'boxsets' && l.CollectionType !== 'playlists');
                 this.render(asList(r[1]), mediaLibraries, asList(r[3]));
                 this.setDirty(false);
+                this.loaded = true;
                 this.fillReviewHolidays();
                 this.fillMoveSelect();
                 this.refreshStatus();
