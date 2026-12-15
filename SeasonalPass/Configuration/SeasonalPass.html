@@ -76,6 +76,11 @@
                 .sp-card > header + .sp-body { margin-top: 1.1em; }
                 .sp-field + .sp-row, .sp-hint + .sp-row { margin-top: .9em; }
                 .sp-hint { opacity: var(--sp-dim); font-size: .85em; margin-top: .55em; line-height: 1.4; }
+                .sp-help { margin-top: .9em; font-size: .9em; line-height: 1.5; }
+                .sp-help summary { cursor: pointer; font-weight: 600; }
+                .sp-help ol { margin: .6em 0 0; padding-left: 1.4em; }
+                .sp-help li { margin-top: .3em; }
+                .sp-help a { color: var(--sp-accent); }
 
                 /* segmented control */
                 .sp-seg { display: inline-flex; max-width: 100%; border: 1px solid var(--sp-line); border-radius: 11px; padding: 3px; gap: 3px; background: hsla(0, 0%, 50%, .08); }
@@ -340,6 +345,15 @@
                             <div class="sp-grow"><div class="sp-row-title">Use TMDb keywords</div></div>
                             <input type="checkbox" class="sp-switch" id="spUseTmdb" aria-label="Use TMDb keywords" />
                         </div>
+                        <details class="sp-help" id="spTmdbHelp">
+                            <summary>Don't have a token? How to get one (free)</summary>
+                            <ol>
+                                <li>Sign in to, or create, a free account at <a href="https://www.themoviedb.org/signup" target="_blank" rel="noopener noreferrer">themoviedb.org</a>.</li>
+                                <li>Open <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener noreferrer">your API settings</a> (profile menu, Settings, API). If you have no key yet, choose to request one, pick the personal or developer use, accept the terms and fill in the short form.</li>
+                                <li>On that page, copy the <strong>API Read Access Token</strong>. It is the long one that starts with <code>eyJ</code>, not the shorter "API Key".</li>
+                                <li>Paste it into the box below and save. It is stored only on this server and is never shown again.</li>
+                            </ol>
+                        </details>
                         <div class="sp-field">
                             <label class="sp-label" for="spTmdbToken">TMDb read access token</label>
                             <input class="sp-input" type="password" id="spTmdbToken" autocomplete="off" />

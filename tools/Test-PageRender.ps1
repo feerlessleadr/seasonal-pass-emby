@@ -503,6 +503,7 @@ window.define = function (deps, factory) {
   }).then(function () {
     check('save sends the edited settings', saved && saved.DryRun === false && saved.IncludedLibraryIds.join() === '5' && saved.UnratedIsFamily === true && saved.ExcludeHorrorFromFamily === false && saved.FamilyMaxRating === 'TV-PG' && saved.TagPrefix === 'xmas-', JSON.stringify(saved));
     check('save sends where the rows go', saved && saved.RowPlacement === 'After' && saved.RowsBefore === 5, JSON.stringify(saved && [saved.RowPlacement, saved.RowsBefore]));
+    check('the TMDb card explains how to get a token, with safe links', !!q('#spTmdbHelp') && qa('#spTmdbHelp a').length === 2 && [].every.call(qa('#spTmdbHelp a'), function (a) { return a.target === '_blank' && /noopener/.test(a.rel) && /^https:\/\/www\.themoviedb\.org\//.test(a.href); }), qa('#spTmdbHelp a').length + '');
     check('save sends the order and the watched choice', saved && saved.RowSortOrder === 'NameAsc' && saved.RowPlayed === 'UnplayedOnly', JSON.stringify(saved && [saved.RowSortOrder, saved.RowPlayed]));
     var withOwn = saved && saved.Users.filter(function (u) { return u.RowSortOrder === 'WatchedFirst' && u.RowPlayed === 'UnplayedOnly'; });
     var withoutOwn = saved && saved.Users.filter(function (u) { return u.RowSortOrder === null && u.RowPlayed === null; });

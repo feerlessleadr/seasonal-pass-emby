@@ -194,6 +194,8 @@ queue and its details panel are for.
 
 ### TMDb keywords (optional)
 
+**Getting a token (free):** sign in to or create an account at themoviedb.org, open Settings, then API (https://www.themoviedb.org/settings/api), request an API key if you have none (accept the terms, fill in the short form), and copy the **API Read Access Token** (the long one starting with `eyJ`, not the short API Key). The same steps are on the page, under the TMDb card.
+
 Off by default. If you turn it on and paste a TMDb read access token, the scan asks TMDb for each movie's keywords. Results
 are cached for 30 days. TMDb has no keywords for episodes, so episodes never use it. The token is stored only in the
 plugin's settings on your server and is never sent back to the page; leaving the field blank keeps the saved token, and a

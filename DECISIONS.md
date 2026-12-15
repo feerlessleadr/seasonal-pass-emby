@@ -224,3 +224,8 @@ Append-only, newest at the bottom. Format: Context, Options considered, Decision
 - **Cause**: Emby calls the page's onResume every time the browser tab becomes visible again, and onResume reloaded everything (settings, users, libraries, the review list), which reset the review page and also replaced any settings changed but not yet saved.
 - **Decision**: once loaded, onResume only refreshes the status counts and keeps the screen as it is (`this.loaded`). A fresh page instance still loads in full.
 - **Impact**: SeasonalPass.js, render test (a check that fails without the guard: shows page 0 and drops the unsaved flag), version 0.6.1. Verified by the render test only, not in a real browser tab switch. Not released.
+
+### 2026-12-15, How to get a TMDb token, shown on the page (0.6.2)
+- **Context**: the owner asked for a link or instructions for admins who have no TMDb read access token.
+- **Decision**: a collapsed "Don't have a token? How to get one (free)" section in the TMDb card with four steps and two links (signup and API settings, both on www.themoviedb.org, opened in a new tab with noopener noreferrer); the same steps in the README. The steps are written from memory of TMDb's site.
+- **Impact**: SeasonalPass.html, README, render test (links checked), version 0.6.2. Not verified: that TMDb's current wording and form still match the steps; the page in a real dashboard. Not released.
