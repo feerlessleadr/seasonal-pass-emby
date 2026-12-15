@@ -477,11 +477,16 @@ window.define = function (deps, factory) {
     check('choosing After shows how many rows come first', q('#spRowsBeforeField').hidden === false, '');
     q('#spRowsBefore').value = '5'; q('#spRowsBefore').dispatchEvent(new Event('input', { bubbles: true }));
     check('changing it marks the page as unsaved', q('#spDirty').getAttribute('data-dirty') === 'true', '');
+    check('the rows are random and show everything by default', q('#spRowSort').value === 'Random' && q('#spRowPlayed').value === 'All', q('#spRowSort').value + '/' + q('#spRowPlayed').value);
+    check('the order list has 13 choices, the watched list 3', q('#spRowSort').options.length === 13 && q('#spRowPlayed').options.length === 3, '');
+    q('#spRowSort').value = 'NameAsc'; q('#spRowPlayed').value = 'UnplayedOnly';
     // ---- settings round trip ----
     q('#spDryRun').click();
     check('turning dry run off turns the banner to live', q('#spBanner').getAttribute('data-mode') === 'live' && /Live/.test(text('#spBannerTitle')), text('#spBannerTitle'));
     qa('.spLib')[0].click();                                  // scan Movies only
     qa('.spUserOn')[1].click();                               // parent on
+    check('each person has an order and a watched choice that start as same as everyone', qa('.spUserSort').length === qa('.spUserRow').length && qa('.spUserSort')[1].value === '' && qa('.spUserPlayed')[1].options[0].textContent === 'Same as everyone', qa('.spUserSort').length + '');
+    qa('.spUserRow')[1].querySelector('.spUserSort').value = 'WatchedFirst'; qa('.spUserRow')[1].querySelector('.spUserPlayed').value = 'UnplayedOnly';
     qa('.spUserRow')[1].querySelector('.spUserLevel button[data-value="Everything"]').click();
     qa('.spUserRow')[0].querySelector('.spUserShow').click(); // kid: leave Movies out of their rows
     qa('.spHoliday')[2].click();
@@ -493,6 +498,10 @@ window.define = function (deps, factory) {
   }).then(function () {
     check('save sends the edited settings', saved && saved.DryRun === false && saved.IncludedLibraryIds.join() === '5' && saved.UnratedIsFamily === true && saved.ExcludeHorrorFromFamily === false && saved.FamilyMaxRating === 'TV-PG' && saved.TagPrefix === 'xmas-', JSON.stringify(saved));
     check('save sends where the rows go', saved && saved.RowPlacement === 'After' && saved.RowsBefore === 5, JSON.stringify(saved && [saved.RowPlacement, saved.RowsBefore]));
+    check('save sends the order and the watched choice', saved && saved.RowSortOrder === 'NameAsc' && saved.RowPlayed === 'UnplayedOnly', JSON.stringify(saved && [saved.RowSortOrder, saved.RowPlayed]));
+    var withOwn = saved && saved.Users.filter(function (u) { return u.RowSortOrder === 'WatchedFirst' && u.RowPlayed === 'UnplayedOnly'; });
+    var withoutOwn = saved && saved.Users.filter(function (u) { return u.RowSortOrder === null && u.RowPlayed === null; });
+    check('save sends one person own choice and leaves the others empty', withOwn && withOwn.length === 1 && withoutOwn.length === saved.Users.length - 1, JSON.stringify(saved && saved.Users.map(function (u) { return [u.RowSortOrder, u.RowPlayed]; })));
     check('save sends both people with their level', saved && saved.Users.length === 2 && saved.Users[0].Content === 'FamilyOnly' && saved.Users[1].Content === 'Everything' && saved.Users[1].UserId === 'bbbb2222', JSON.stringify(saved && saved.Users));
     check('only libraries that are scanned and open to the person are saved as left out', saved && saved.Users[0].HiddenLibraryIds.join() === '5' && saved.Users[1].HiddenLibraryIds.length === 0, JSON.stringify(saved && saved.Users));
     check('blank token field keeps the saved token and tmdb switch is sent', saved && saved.UseTmdb === true && saved.TmdbToken === 'saved-token-abc', JSON.stringify(saved && [saved.UseTmdb, saved.TmdbToken]));

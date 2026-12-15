@@ -111,6 +111,8 @@ One card per holiday with an on/off switch, its dates, how many titles are tagge
 
 Below the cards, **Where the rows go** sets the position of the seasonal rows on each person's home screen: *At the end* (Emby's default), *At the very top*, or *After the first N rows*. The plugin keeps them there, so a row dragged elsewhere in an app is moved back at the next check (about every 15 minutes). Not applied in a dry run.
 
+The **What is in the rows** card sets the order of the titles inside the seasonal rows (Random by default, so a long list does not always show the same first titles; or name, recently added, newest or oldest by release or air date, rating, runtime, by show and episode, unwatched first, or watched first) and whether watched titles show: all, only unwatched, or only watched. On the People tab each person can have their own order and watched choice ("Same as everyone" is the default). A change replaces the rows at the next check. Emby has no way to cap how many titles a row holds, so there is no size limit setting.
+
 Default dates:
 
 | Holiday | Row is shown |

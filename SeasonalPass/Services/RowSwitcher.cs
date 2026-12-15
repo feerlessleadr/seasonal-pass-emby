@@ -49,7 +49,7 @@ namespace SeasonalPass.Services
                 if (settings.TryGetValue(uid, out var s))
                 {
                     var family = s.Content == ContentLevel.FamilyOnly;
-                    var candidate = RowPlanner.Desired(cfg.Holidays, today, key => tagIds.ContainsKey(key), family, s.HiddenLibraryIds);
+                    var candidate = RowPlanner.Desired(cfg.Holidays, today, key => tagIds.ContainsKey(key), family, s.HiddenLibraryIds, s.RowSortOrder ?? cfg.RowSortOrder, s.RowPlayed ?? cfg.RowPlayed);
                     foreach (var row in candidate)
                     {
                         // Emby already limits a row to what this user may see, so a row can end up empty for them
@@ -102,6 +102,10 @@ namespace SeasonalPass.Services
                         ExcludedFolders = r.HiddenLibraryIds ?? Array.Empty<string>(),
                     };
                     section.Query.TagIds = new[] { tagIds[r.TagKey].ToString() };
+                    var (sortBy, sortOrder) = RowOrder.Fields(r.Sort);
+                    section.SortBy = string.Join(",", sortBy);
+                    section.SortOrder = sortOrder;
+                    section.Query.IsPlayed = RowOrder.IsPlayed(r.Played);
                     _users.AddHomeSection(user.InternalId, section, ct);
                     owned.Add(new OwnedRow(section.Id, r.HolidayKey, r.Variant));
                 }
@@ -134,6 +138,7 @@ namespace SeasonalPass.Services
                 Recursive = true,
                 TagIds = new[] { tagId },
                 ExcludeUserViewIdStrings = row.HiddenLibraryIds ?? Array.Empty<string>(),
+                IsPlayed = RowOrder.IsPlayed(row.Played),
                 Limit = 1,
             };
             return _library.GetItemList(query).Length > 0;

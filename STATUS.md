@@ -1,6 +1,6 @@
 # STATUS: Seasonal Pass (seasonal-pass-emby)
 
-Last updated: 2026-12-15. Version 0.5.9 released (v0.5.9.0, commit 738f867; DLL 209,408 bytes, SHA-256 f9d77e28...bece matches, attestation verified; the released DLL itself was not run): dropdown list colors fix. 0.5.8 added row position and a Movies/TV filter.
+Last updated: 2026-12-15. Version 0.6.0 built, tested and NOT released: order of the titles in the rows (random by default, unwatched or watched first, per-person choice) and a watched filter. No row size limit: Emby cannot do it (owner chose to skip it). Last release is 0.5.9 (v0.5.9.0, SHA-256 f9d77e28...bece matches, attestation verified; the released DLL itself was not run).
 
 ## What this is
 An Emby plugin: classifies holiday movies/series/episodes, tags them, and shows a home-screen row per holiday only during its date window.

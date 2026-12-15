@@ -162,11 +162,11 @@ namespace SeasonalPass.Tests
         [Fact]
         public void OutOfSeasonRowsAreRemovedAndNothingElseTouched()
         {
-            var owned = new[] { new OwnedRow("s1", "halloween", "movies"), new OwnedRow("s2", "christmas", "movies") };
+            var owned = new[] { new OwnedRow("s1", "halloween", "movies"), new OwnedRow("s2", "christmas", "movies" + RowOrder.Suffix(RowSort.Random, PlayedFilter.All)) };
             var desired = RowPlanner.Desired(Holiday.Defaults(), Dec, _ => true);
             var plan = RowPlanner.Diff(desired, owned);
             Assert.Equal(new[] { "s1" }, plan.ToRemove.Select(r => r.SectionId).ToArray());
-            Assert.Equal(new[] { "episodes" }, plan.ToAdd.Select(r => r.Variant).ToArray());
+            Assert.Equal(new[] { "episodes" + RowOrder.Suffix(RowSort.Random, PlayedFilter.All) }, plan.ToAdd.Select(r => r.Variant).ToArray());
         }
 
         [Fact]

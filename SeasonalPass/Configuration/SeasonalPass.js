@@ -59,6 +59,25 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
         return 'in ' + Math.round(n / 30) + ' months';
     }
 
+    // A per-person copy of a plugin-wide dropdown with a first choice meaning "same as everyone" (empty value).
+    function ownSelect(source, cls, sameLabel, value, label) {
+        const sel = document.createElement('select');
+        sel.className = 'sp-input ' + cls;
+        sel.setAttribute('aria-label', label);
+        const first = document.createElement('option');
+        first.value = '';
+        first.textContent = sameLabel;
+        sel.appendChild(first);
+        Array.prototype.forEach.call(source.options, (o) => {
+            const c = document.createElement('option');
+            c.value = o.value;
+            c.textContent = o.textContent;
+            sel.appendChild(c);
+        });
+        sel.value = value ? String(value) : '';
+        return sel;
+    }
+
     function switchBox(cls, dataId, checked, label) {
         const input = el('input', { type: 'checkbox', class: 'sp-switch ' + cls, 'aria-label': label });
         if (dataId !== undefined) { input.setAttribute('data-id', dataId); }
@@ -339,6 +358,8 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
             v.querySelector('#spTagPrefix').value = c.TagPrefix || 'holiday-';
             v.querySelector('#spRowPlace').value = c.RowPlacement || 'End';
             v.querySelector('#spRowsBefore').value = String(c.RowsBefore > 0 ? c.RowsBefore : 3);
+            v.querySelector('#spRowSort').value = c.RowSortOrder || 'Random';
+            v.querySelector('#spRowPlayed').value = c.RowPlayed || 'All';
             v.querySelector('#spRowsBeforeField').hidden = v.querySelector('#spRowPlace').value !== 'After';
             v.querySelector('#spUnrated').checked = !!c.UnratedIsFamily;
             v.querySelector('#spHorror').checked = c.ExcludeHorrorFromFamily !== false;
@@ -395,6 +416,10 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
                 body.appendChild(el('div', { class: 'sp-fieldlabel' }, 'Libraries in their rows'));
                 body.appendChild(el('div', { class: 'sp-chips spHideBox' }));
                 body.appendChild(el('div', { class: 'sp-hint spHideNote' }));
+                body.appendChild(el('div', { class: 'sp-fieldlabel' }, 'Order of the titles in their rows'));
+                body.appendChild(ownSelect(v.querySelector('#spRowSort'), 'spUserSort', 'Same as everyone', s && s.RowSortOrder, 'Order of the titles for ' + u.Name));
+                body.appendChild(el('div', { class: 'sp-fieldlabel' }, 'Watched titles in their rows'));
+                body.appendChild(ownSelect(v.querySelector('#spRowPlayed'), 'spUserPlayed', 'Same as everyone', s && s.RowPlayed, 'Watched titles for ' + u.Name));
                 card.appendChild(body);
                 userBox.appendChild(card);
                 this.renderHideChips(card);
@@ -506,6 +531,8 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
             c.TagPrefix = v.querySelector('#spTagPrefix').value || 'holiday-';
             c.RowPlacement = v.querySelector('#spRowPlace').value || 'End';
             c.RowsBefore = Math.max(1, Math.min(50, parseInt(v.querySelector('#spRowsBefore').value, 10) || 3));
+            c.RowSortOrder = v.querySelector('#spRowSort').value || 'Random';
+            c.RowPlayed = v.querySelector('#spRowPlayed').value || 'All';
             c.UnratedIsFamily = v.querySelector('#spUnrated').checked;
             c.ExcludeHorrorFromFamily = v.querySelector('#spHorror').checked;
             c.FamilyMaxRating = v.querySelector('#spFamilyRating').value || 'PG';
@@ -521,7 +548,7 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
                 // Only hides that still make sense are saved: the library must be scanned and open to this person.
                 const valid = this.userLibraries(user).map((l) => String(l.ItemId));
                 const hidden = Array.from(this.hidden[id] || []).filter((x) => valid.indexOf(x) >= 0); // saved as the libraries left out
-                c.Users.push({ UserId: id, Content: card.querySelector('.spUserLevel').getAttribute('data-value'), HiddenLibraryIds: hidden });
+                c.Users.push({ UserId: id, Content: card.querySelector('.spUserLevel').getAttribute('data-value'), HiddenLibraryIds: hidden, RowSortOrder: card.querySelector('.spUserSort').value || null, RowPlayed: card.querySelector('.spUserPlayed').value || null });
             });
             Array.prototype.forEach.call(v.querySelectorAll('.spHoliday'), (x) => {
                 c.Holidays[parseInt(x.getAttribute('data-id'), 10)].Enabled = x.checked;

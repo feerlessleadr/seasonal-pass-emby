@@ -270,6 +270,36 @@
                         <input class="sp-input" type="number" id="spRowsBefore" min="1" max="50" value="3" />
                     </div>
                 </div>
+                <div class="sp-card" id="spOrderCard" style="margin-top:1em">
+                    <header><div class="sp-grow"><h3>What is in the rows</h3></div></header>
+                    <p class="sp-card-intro">Choose the order of the titles inside each seasonal row, and whether watched titles show. This is the setting for everyone; on the People tab each person can have their own. A change replaces the rows at the next check (about every 15 minutes).</p>
+                    <div class="sp-field" style="margin-top:0">
+                        <label class="sp-label" for="spRowSort">Order</label>
+                        <select class="sp-input" id="spRowSort">
+                            <option value="Random">Random (different each time the home screen loads)</option>
+                            <option value="NameAsc">Name, A to Z</option>
+                            <option value="NameDesc">Name, Z to A</option>
+                            <option value="RecentlyAdded">Recently added first</option>
+                            <option value="OldestAdded">Oldest added first</option>
+                            <option value="NewestRelease">Newest first (release date, or air date for episodes)</option>
+                            <option value="OldestRelease">Oldest first (release date, or air date for episodes)</option>
+                            <option value="HighestRated">Highest rated first</option>
+                            <option value="Shortest">Shortest first</option>
+                            <option value="Longest">Longest first</option>
+                            <option value="ShowThenEpisode">By show, then season and episode</option>
+                            <option value="UnwatchedFirst">Unwatched first, then watched (random within each)</option>
+                            <option value="WatchedFirst">Watched first, then unwatched (random within each)</option>
+                        </select>
+                    </div>
+                    <div class="sp-field">
+                        <label class="sp-label" for="spRowPlayed">Watched titles</label>
+                        <select class="sp-input" id="spRowPlayed">
+                            <option value="All">Show watched and unwatched</option>
+                            <option value="UnplayedOnly">Hide watched (unwatched only)</option>
+                            <option value="PlayedOnly">Only watched</option>
+                        </select>
+                    </div>
+                </div>
             </section>
 
             <section class="sp-panel" data-panel="people" hidden>

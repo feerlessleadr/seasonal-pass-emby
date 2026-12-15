@@ -24,6 +24,12 @@ namespace SeasonalPass.Configuration
 
         /// <summary>Library ids hidden from this user's seasonal rows (on top of what Emby already hides from them).</summary>
         public string[] HiddenLibraryIds { get; set; } = System.Array.Empty<string>();
+
+        /// <summary>This person's own order for the titles in their rows. Empty means the same as everyone (the plugin-wide order).</summary>
+        public RowSort? RowSortOrder { get; set; }
+
+        /// <summary>This person's own watched filter. Empty means the same as everyone.</summary>
+        public PlayedFilter? RowPlayed { get; set; }
     }
 
     /// <summary>Plugin settings, stored by Emby in SeasonalPass.xml. Never put secrets in the repo.</summary>
@@ -52,6 +58,12 @@ namespace SeasonalPass.Configuration
 
         /// <summary>With RowPlacement After: how many other rows come first.</summary>
         public int RowsBefore { get; set; } = 3;
+
+        /// <summary>How the titles inside each seasonal row are ordered.</summary>
+        public RowSort RowSortOrder { get; set; } = RowSort.Random;
+
+        /// <summary>Whether the rows show watched titles, only unwatched, or only watched.</summary>
+        public PlayedFilter RowPlayed { get; set; } = PlayedFilter.All;
 
         /// <summary>Use TMDb keywords as extra evidence for movies. Off until you turn it on and add a token.</summary>
         public bool UseTmdb { get; set; }

@@ -6,7 +6,7 @@ namespace SeasonalPass.Core
 {
     /// <summary>A row Seasonal Pass wants on a user's home screen.</summary>
     /// <param name="TagKey">The tag suffix the row filters by: "christmas" or "christmas-family".</param>
-    public sealed record DesiredRow(string HolidayKey, string Variant, string Title, string[] ItemTypes, string TagKey = "", string[]? HiddenLibraryIds = null);
+    public sealed record DesiredRow(string HolidayKey, string Variant, string Title, string[] ItemTypes, string TagKey = "", string[]? HiddenLibraryIds = null, RowSort Sort = RowSort.Random, PlayedFilter Played = PlayedFilter.All);
 
     /// <summary>A row Seasonal Pass created earlier (from the journal), identified by its section id.</summary>
     public sealed record OwnedRow(string SectionId, string HolidayKey, string Variant);
@@ -22,10 +22,10 @@ namespace SeasonalPass.Core
         /// <paramref name="hasTag"/> so we never show an empty row. The variant carries the family flag and a short hash
         /// of the hidden libraries, so changing either replaces the row.
         /// </summary>
-        public static List<DesiredRow> Desired(IEnumerable<Holiday> holidays, DateTime today, Func<string, bool> hasTag, bool family = false, IReadOnlyCollection<string>? hiddenLibraryIds = null)
+        public static List<DesiredRow> Desired(IEnumerable<Holiday> holidays, DateTime today, Func<string, bool> hasTag, bool family = false, IReadOnlyCollection<string>? hiddenLibraryIds = null, RowSort sort = RowSort.Random, PlayedFilter played = PlayedFilter.All)
         {
             var hidden = (hiddenLibraryIds ?? Array.Empty<string>()).OrderBy(x => x, StringComparer.Ordinal).ToArray();
-            var suffix = (family ? TagNames.FamilySuffix : string.Empty) + (hidden.Length > 0 ? "-x" + ShortHash(hidden) : string.Empty);
+            var suffix = (family ? TagNames.FamilySuffix : string.Empty) + (hidden.Length > 0 ? "-x" + ShortHash(hidden) : string.Empty) + RowOrder.Suffix(sort, played);
             var rows = new List<DesiredRow>();
             foreach (var h in holidays.Where(x => x.Enabled && x.Window.IsActive(today)))
             {
@@ -37,12 +37,12 @@ namespace SeasonalPass.Core
 
                 if (h.Layout == RowLayout.OneRow)
                 {
-                    rows.Add(new DesiredRow(h.Key, "mixed" + suffix, h.DisplayName, new[] { "Movie", "Episode" }, tagKey, hidden));
+                    rows.Add(new DesiredRow(h.Key, "mixed" + suffix, h.DisplayName, new[] { "Movie", "Episode" }, tagKey, hidden, sort, played));
                 }
                 else
                 {
-                    rows.Add(new DesiredRow(h.Key, "movies" + suffix, h.DisplayName + " Movies", new[] { "Movie" }, tagKey, hidden));
-                    rows.Add(new DesiredRow(h.Key, "episodes" + suffix, h.DisplayName + " Episodes", new[] { "Episode" }, tagKey, hidden));
+                    rows.Add(new DesiredRow(h.Key, "movies" + suffix, h.DisplayName + " Movies", new[] { "Movie" }, tagKey, hidden, sort, played));
+                    rows.Add(new DesiredRow(h.Key, "episodes" + suffix, h.DisplayName + " Episodes", new[] { "Episode" }, tagKey, hidden, sort, played));
                 }
             }
 
