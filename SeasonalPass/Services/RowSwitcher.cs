@@ -83,6 +83,30 @@ namespace SeasonalPass.Services
                     }
                 }
 
+                // A user who never edited their home screen has NO stored sections: Emby shows its default rows (My Media,
+                // Continue Watching, Latest ...) on the fly. The moment we store one row, the stored list is the whole home
+                // screen, so the defaults vanish. Store the defaults first (what Emby's own editor does before a first save).
+                // This also repairs a user an older version already left with only our rows.
+                var stored = _users.GetHomeSections(user.InternalId, ct).Sections;
+                var ours0 = _journal.For(uid).Select(o => o.SectionId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                if (want.Count > 0 && stored.All(x => ours0.Contains(x.Id)))
+                {
+                    report.Add($"{user.Name}: saving the default home screen rows so they stay next to the seasonal rows{(cfg.DryRun ? " (dry run)" : string.Empty)}");
+                    if (!cfg.DryRun)
+                    {
+                        if (stored.Length > 0)
+                        {
+                            _users.DeleteHomeSections(user.InternalId, stored.Select(x => x.Id).ToArray(), ct);
+                        }
+
+                        _journal.Set(uid, new List<OwnedRow>());
+                        foreach (var d in LegacyDefaults(user, ct))
+                        {
+                            _users.AddHomeSection(user.InternalId, d, ct);
+                        }
+                    }
+                }
+
                 var live = _users.GetHomeSections(user.InternalId, ct).Sections.Select(x => x.Id).ToHashSet();
                 // Rows the journal remembers but the user already deleted by hand are simply forgotten.
                 var owned = _journal.For(uid).Where(o => live.Contains(o.SectionId)).ToList();
@@ -165,6 +189,75 @@ namespace SeasonalPass.Services
             lock (_lastLock) { _last = new RowCheck(DateTime.UtcNow, cfg.DryRun, report.ToArray()); }
             _log.Info("SeasonalPass: " + string.Join(" | ", report));
             return report;
+        }
+
+        /// <summary>
+        /// The rows Emby shows a user who has no stored home screen, built the way Emby's own API builds them (decompiled 4.10.1.0,
+        /// GetLegacyHomeSections): the user's old "homesectionN" preferences, else My Media, Continue Watching, Continue Listening,
+        /// Live TV (if allowed) and Latest media. Stored as Emby stores them (one "Latest" section for all libraries).
+        /// </summary>
+        private IEnumerable<ContentSection> LegacyDefaults(User user, CancellationToken ct)
+        {
+            var settings = _users.GetUserSettings(user.InternalId, ct);
+            var types = new List<string>();
+            for (var i = 0; i <= 7; i++)
+            {
+                if (!settings.TryGetValue("homesection" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), out var v))
+                {
+                    v = i switch { 0 => "smalllibrarytiles", 1 => "resume", 2 => "resumeaudio", 3 => "livetv", 5 => "latestmediablock", _ => "none" };
+                }
+
+                if (v == "latestmedia") { v = "latestmediablock"; }
+                else if (v == "livetv") { v = "onnow"; }
+                types.Add(v);
+            }
+
+            foreach (var type in types)
+            {
+                var t = type;
+                var section = new ContentSection { Id = t, ExcludedFolders = Array.Empty<string>(), IncludeNextUpInResume = true, ItemTypes = Array.Empty<string>() };
+                switch (t)
+                {
+                    case "latestmediablock":
+                        section.ExcludedFolders = user.Configuration.LatestItemsExcludes;
+                        if (user.Configuration.HidePlayedInLatest) { section.Query.IsPlayed = false; }
+                        break;
+                    case "smalllibrarytiles":
+                        t = "userviews";
+                        section.CardSizeOffset = -1;
+                        section.ExcludedFolders = user.Configuration.MyMediaExcludes;
+                        break;
+                    case "librarybuttons":
+                        t = "userviews";
+                        section.ViewType = "buttons";
+                        section.ExcludedFolders = user.Configuration.MyMediaExcludes;
+                        break;
+                    case "resume":
+                        section.ExcludedFolders = user.Configuration.LatestItemsExcludes;
+                        section.IncludeNextUpInResume = !types.Contains("nextup", StringComparer.OrdinalIgnoreCase);
+                        break;
+                    case "resumeaudio":
+                    case "latestmoviereleases":
+                    case "latestepisodereleases":
+                        section.ExcludedFolders = user.Configuration.LatestItemsExcludes;
+                        break;
+                    case "onnow":
+                        if (!user.Policy.EnableLiveTvAccess) { continue; }
+                        break;
+                    case "nextup":
+                        t = "resume";
+                        section.ItemTypes = new[] { "Episode" };
+                        break;
+                    case "activerecordings": case "studio": case "boxset": case "collections": case "container":
+                    case "playlists": case "genre": case "items": case "playlist": case "tag":
+                        break;
+                    default:
+                        continue;
+                }
+
+                section.SectionType = t;
+                yield return section;
+            }
         }
 
         /// <summary>Asks Emby the same question the row will ask, as this user: does the row have at least one item?</summary>
