@@ -28,6 +28,21 @@
                 .sp-banner-text span { opacity: .8; font-size: .92em; line-height: 1.4; }
                 .sp-banner label { display: flex; align-items: center; gap: .6em; font-weight: 600; cursor: pointer; white-space: nowrap; }
 
+                /* getting-started guide */
+                .sp-guide { background: var(--sp-card); border: 1px solid var(--sp-line); border-radius: 14px; padding: .4em 1.1em; margin-bottom: 1em; }
+                .sp-guide > summary { cursor: pointer; font-weight: 700; padding: .6em 0; }
+                .sp-guide-progress { font-weight: 500; opacity: var(--sp-dim); font-size: .9em; margin-left: .5em; }
+                .sp-steps { list-style: none; margin: .2em 0 1em; padding: 0; display: grid; gap: .6em; }
+                .sp-steps li { display: flex; align-items: center; justify-content: space-between; gap: 1em; padding: .7em .9em; border: 1px solid var(--sp-line); border-radius: 10px; line-height: 1.5; font-size: .93em; }
+                .sp-steps li[data-done="true"] { border-color: hsla(140, 55%, 38%, .5); background: hsla(140, 55%, 42%, .1); }
+                .sp-steps li[data-done="true"] strong::after { content: " \2713"; color: hsl(140, 55%, 38%); }
+                .sp-steps .sp-btn { flex: none; }
+                .sp-dry { width: 100%; border-collapse: collapse; font-size: .88em; margin-bottom: .8em; }
+                .sp-dry th, .sp-dry td { text-align: left; padding: .45em .6em; border-top: 1px solid var(--sp-line); vertical-align: top; }
+                .sp-dry thead th { border-top: 0; opacity: var(--sp-dim); }
+                .sp-dry tbody th { font-weight: 600; white-space: nowrap; }
+                @media (max-width: 640px) { .sp-steps li { flex-direction: column; align-items: flex-start; } }
+
                 /* stat tiles */
                 .sp-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(11.5em, 1fr)); gap: .8em; margin-bottom: .8em; }
                 .sp-stat { background: var(--sp-card); border: 1px solid var(--sp-line); border-radius: 14px; padding: .9em 1.05em; text-align: left; color: inherit; font: inherit; }
@@ -236,6 +251,39 @@
                 </div>
                 <label><span>Dry run</span><input type="checkbox" class="sp-switch" id="spDryRun" /></label>
             </div>
+
+            <details class="sp-guide" id="spGuide" open>
+                <summary>What to do, in order <span class="sp-guide-progress" id="spGuideProgress"></span></summary>
+                <ol class="sp-steps">
+                    <li id="spStepPeople" data-done="false">
+                        <div><strong>1. Choose who gets the rows.</strong> Nobody gets a seasonal row until you tick them. <span id="spStepPeopleNow"></span></div>
+                        <button type="button" class="sp-btn" data-jump="people">Open People</button>
+                    </li>
+                    <li id="spStepLibs" data-done="false">
+                        <div><strong>2. Optional: pick libraries and a family rating.</strong> By default every library is scanned and "Family friendly" means PG or lower.</div>
+                        <button type="button" class="sp-btn" data-jump="library">Open Libraries and filters</button>
+                    </li>
+                    <li id="spStepDry" data-done="false">
+                        <div><strong>3. Try it first (Dry run on).</strong> Click <em>Save and scan now</em>. The plugin looks at your titles and shows what it <em>would</em> tag in "Last scan details". Nothing is tagged and no row is added. Unsure titles go to the Review tab: decide those too.</div>
+                        <button type="button" class="sp-btn" data-jump="review">Open Review</button>
+                    </li>
+                    <li id="spStepLive" data-done="false">
+                        <div><strong>4. Go live.</strong> Turn Dry run off, then click <em>Save and scan now</em>. Turning the switch off by itself writes nothing: tags are written by the scan that follows. After that the plugin tags new titles by itself every night at 3:00.</div>
+                    </li>
+                    <li id="spStepAuto" data-done="false">
+                        <div><strong>5. Nothing more to do.</strong> About every 15 minutes the plugin adds each holiday's row when its dates start and removes it when they end. A row appears only for a ticked person, in season, with at least one tagged title they can open. Use <em>Check the rows now</em> (Holidays tab) to see why a row is or is not there.</div>
+                    </li>
+                </ol>
+                <table class="sp-dry">
+                    <thead><tr><th></th><th>Dry run ON</th><th>Dry run OFF (live)</th></tr></thead>
+                    <tbody>
+                        <tr><th>Scan</th><td>Looks at titles and reports</td><td>Looks at titles and applies the result</td></tr>
+                        <tr><th>Holiday tags on titles</th><td>Not written. Listed as "would add"</td><td>Written (and .nfo files, if the library saves them)</td></tr>
+                        <tr><th>Review queue</th><td>Filled, so you can decide early</td><td>Filled; your decisions apply at the next scan</td></tr>
+                        <tr><th>Home screen rows</th><td>Never added, removed or moved</td><td>Switched on and off by the calendar</td></tr>
+                    </tbody>
+                </table>
+            </details>
 
             <div class="sp-stats">
                 <div class="sp-stat"><div class="sp-stat-label">In season now</div><div class="sp-stat-value" id="spStatNow">...</div><div class="sp-stat-sub" id="spStatNowSub"></div></div>

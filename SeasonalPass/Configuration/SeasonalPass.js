@@ -159,6 +159,7 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
             // tabs
             Array.prototype.forEach.call(view.querySelectorAll('.sp-tab'), (t) => t.addEventListener('click', () => this.showTab(t.getAttribute('data-tab'))));
             q('#spStatPendingTile').addEventListener('click', () => this.showTab('review'));
+            Array.prototype.forEach.call(view.querySelectorAll('[data-jump]'), (b) => b.addEventListener('click', () => this.showTab(b.getAttribute('data-jump'))));
 
             // review
             fillSeg(q('#spReviewStatus'), [
@@ -252,6 +253,7 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
                 if (t.classList.contains('spUserOn')) { t.closest('.sp-user').setAttribute('data-on', String(t.checked)); this.updateUserNotes(); }
                 if (t.classList.contains('spHoliday') || t.classList.contains('spLayout')) { this.updateHolidayCards(); }
                 if (t.id === 'spTmdbToken' || t.id === 'spTmdbClear') { this.updateTokenHint(); }
+                this.updateGuide();
                 this.setDirty(true);
             };
             view.addEventListener('change', onEdit);
@@ -279,8 +281,28 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
             v.querySelector('#spBannerIcon').textContent = dry ? '🧪' : '🟢';
             v.querySelector('#spBannerTitle').textContent = dry ? 'Dry run is on' : 'Live: changes are being made';
             v.querySelector('#spBannerText').textContent = dry
-                ? 'Scans only plan changes. Nothing is tagged and no row is added or removed. Read the results, then turn this off to go live.'
-                : 'Scans tag titles, and home-screen rows switch on and off with the calendar.';
+                ? 'Safe mode. A scan only reports what it would tag. No tag is written and no home screen row is added, removed or moved. To go live: turn this off, Save, then click Save and scan now.'
+                : 'Scans write the holiday tags (turning this off writes none by itself; the next scan does), and rows switch on and off with the calendar for the people you ticked.';
+            this.updateGuide();
+        }
+
+        updateGuide() {
+            const v = this.view;
+            if (!v.querySelector('#spGuide')) { return; }
+            const dry = v.querySelector('#spDryRun').checked;
+            const people = v.querySelectorAll('.spUserOn:checked').length;
+            const s = this.status || {};
+            const l = s.LastScan || {};
+            const scanned = !!l.AtUtc && l.AtUtc.indexOf('0001') !== 0;
+            const tagged = (s.Holidays || []).reduce((n, h) => n + (h.Tagged || 0), 0);
+            const libs = v.querySelectorAll('.spLib:checked').length;
+            const done = { spStepPeople: people > 0, spStepLibs: libs > 0, spStepDry: scanned, spStepLive: !dry && scanned && !l.DryRun, spStepAuto: !dry && people > 0 && tagged > 0 };
+            Object.keys(done).forEach((id) => v.querySelector('#' + id).setAttribute('data-done', String(done[id])));
+            v.querySelector('#spStepPeopleNow').textContent = people ? people + ' chosen.' : 'None chosen yet.';
+            const required = ['spStepPeople', 'spStepDry', 'spStepLive'];
+            const n = required.filter((id) => done[id]).length;
+            v.querySelector('#spGuideProgress').textContent = n === required.length ? 'All set up' : n + ' of ' + required.length + ' required steps done';
+            if (this.status && !this.guideChecked) { this.guideChecked = true; v.querySelector('#spGuide').open = n < required.length; }
         }
 
         updateTokenHint() {
@@ -368,6 +390,7 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
             v.querySelector('#spTmdbToken').value = '';
             v.querySelector('#spTmdbClear').checked = false;
             this.updateBanner();
+            this.updateGuide();
             this.updateTokenHint();
 
             // libraries to scan
@@ -516,6 +539,7 @@ define(['baseView', 'loading', 'toast'], function (BaseView, loading, toast) {
             v.querySelector('#spStatScanSub').textContent = never ? 'Use "Save and scan now"' : (l.DryRun ? 'Dry run: ' : '') + 'looked at ' + l.Scanned + ' titles';
             // review filter counts
             const counts = { Pending: s.Pending || 0, Approved: s.Approved || 0, Rejected: s.Rejected || 0, Auto: s.Auto || 0 };
+            this.updateGuide();
             const names = { Pending: 'Waiting for review', Approved: 'Approved', Rejected: 'Rejected', Auto: 'Auto-tagged' };
             Array.prototype.forEach.call(v.querySelectorAll('#spReviewStatus button'), (b) => {
                 const k = b.getAttribute('data-value');

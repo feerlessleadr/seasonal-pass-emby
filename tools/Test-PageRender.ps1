@@ -150,6 +150,12 @@ window.define = function (deps, factory) {
     check('banner starts in dry run mode', q('#spBanner').getAttribute('data-mode') === 'dry' && /Dry run is on/.test(text('#spBannerTitle')) && q('#spDryRun').checked === true, text('#spBannerTitle'));
     check('stat tile: christmas is in season', text('#spStatNow') === 'Christmas', text('#spStatNow'));
     check('stat tile: tagged total adds up', text('#spStatTagged') === '23', text('#spStatTagged'));
+    check('guide: five steps, people step done (one person ticked), dry scan done, live step not done', qa('#spGuide .sp-steps li').length === 5 && q('#spStepPeople').getAttribute('data-done') === 'true' && q('#spStepDry').getAttribute('data-done') === 'true' && q('#spStepLive').getAttribute('data-done') === 'false' && /1 chosen/.test(text('#spStepPeopleNow')), text('#spGuideProgress'));
+    check('guide: progress counts required steps and the table explains dry run', /2 of 3/.test(text('#spGuideProgress')) && /Dry run ON/.test(text('.sp-dry')) && /Home screen rows/.test(text('.sp-dry')), text('#spGuideProgress'));
+    check('banner says turning dry run off writes nothing by itself', /Save and scan now/.test(text('#spBannerText')), text('#spBannerText'));
+    q('[data-jump="people"]').click();
+    check('guide button opens the People tab', q('[data-panel="people"]').hidden === false && q('[data-panel="holidays"]').hidden === true, '');
+    q('[data-tab="holidays"]').click();
     check('stat tile: waiting for review', text('#spStatPending') === '3' && q('#spReviewBadge').hidden === false && text('#spReviewBadge') === '3', text('#spStatPending'));
     check('stat tile: last scan', /Dec 14|Dec 13/.test(text('#spStatScan')) && /167/.test(text('#spStatScanSub')), text('#spStatScan') + ' / ' + text('#spStatScanSub'));
     check('scan summary shows counts and warning', /167/.test(text('#spScanStatus')) && /W/.test(text('#spScanStatus')) && /dry run/.test(text('#spScanStatus')), text('#spScanStatus'));
@@ -492,6 +498,7 @@ window.define = function (deps, factory) {
     // ---- settings round trip ----
     q('#spDryRun').click();
     check('turning dry run off turns the banner to live', q('#spBanner').getAttribute('data-mode') === 'live' && /Live/.test(text('#spBannerTitle')), text('#spBannerTitle'));
+    check('guide: going live in the switch does not mark the live step done before a live scan', q('#spStepLive').getAttribute('data-done') === 'false' && /turning this off writes none by itself|writes none by itself/.test(text('#spBannerText')), text('#spBannerText'));
     qa('.spLib')[0].click();                                  // scan Movies only
     qa('.spUserOn')[1].click();                               // parent on
     check('each person has an order and a watched choice that start as same as everyone', qa('.spUserSort').length === qa('.spUserRow').length && qa('.spUserSort')[1].value === '' && qa('.spUserPlayed')[1].options[0].textContent === 'Same as everyone', qa('.spUserSort').length + '');
